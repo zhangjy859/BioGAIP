@@ -10,7 +10,8 @@ import shutil
 import string
 import random
 import copy
-import re
+from http.client import HTTPConnection, HTTPException
+import psutil
 import yaml
 import atexit
 import logging
@@ -27,15 +28,30 @@ logger = logging.getLogger("BioGAIP-Launcher")
 
 _ACTIVE_PROCESSES = set()
 _TEMP_PATHS = set()
-_STARTUP_TIMEOUT = 30
+_STARTUP_TIMEOUT = 600  # Allow the first Chromium download to finish.
 
-_URL_PATTERN = re.compile(r"(?<!\S)https?://[^\s<>\"']+")
-_ERROR_PATTERN = re.compile(
-    r"(?:^|\s)(?:error|critical|fatal)\s*(?::|-|$)"
-    r"|\b[A-Za-z_]\w*(?:Error|Exception):"
-    r"|^Traceback \(most recent call last\):",
-    re.IGNORECASE
-)
+
+def streamlit_ready(pid, port):
+    """Only accept a healthy local listener owned by this launch."""
+    connection = HTTPConnection("127.0.0.1", port, timeout=1)
+    try:
+        root = psutil.Process(pid)
+        for child in [root, *root.children(recursive=True)]:
+            try:
+                sockets = child.net_connections(kind="tcp4")
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+            if any(s.status == psutil.CONN_LISTEN and s.laddr.port == port
+                   and s.laddr.ip in ("127.0.0.1", "0.0.0.0") for s in sockets):
+                connection.request("GET", "/_stcore/health")
+                response = connection.getresponse()
+                return response.status == 200 and response.read(16).strip() == b"ok"
+    except (OSError, HTTPException, psutil.Error):
+        pass
+    finally:
+        connection.close()
+    return False
+
 
 def kill_process_tree(p):
     try:
@@ -80,81 +96,29 @@ def request_launch():
     """Disable Run before the launch begins."""
     st.session_state.launch_pending = True
 
-def get_biogaip_exe():
-    exe_dir = os.path.dirname(sys.executable)
-    paths = [
-        os.path.join(exe_dir, 'Scripts', 'biogaip.exe'),
-        os.path.join(exe_dir, 'Scripts', 'biogaip'),
-        os.path.join(exe_dir, 'bin', 'biogaip.exe'),
-        os.path.join(exe_dir, 'bin', 'biogaip'),
-        os.path.join(exe_dir, 'biogaip.exe'),
-        os.path.join(exe_dir, 'biogaip')
-    ]
-    for p in paths:
-        if os.path.exists(p):
-            logger.info(f"Found executable at: {p}")
-            return p
-    logger.error("Executable not found in any of the expected paths.")
-    return None
-
 def is_port_occupied(port):
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         return s.connect_ex(('127.0.0.1', port)) == 0
 
-def stream_process_logs(pipe, log_file_path, status):
-    """Record process output and report startup URLs or errors."""
-    try:
-        with open(log_file_path, "a", encoding="utf-8") as f:
-            for line in iter(pipe.readline, ''):
-                if line:
-                    stripped_line = line.strip()
-                    logger.info(f"[BioGAIP] {stripped_line}")
-                    f.write(line)
-                    f.flush()
+def stream_process_logs(pipe, log_file_path):
+    """Keep installer messages and URLs for diagnostics only."""
+    with pipe, open(log_file_path, "a", encoding="utf-8") as log:
+        for line in pipe:
+            logger.info("[BioGAIP] %s", line.strip())
+            log.write(line)
+            log.flush()
 
-                    if _ERROR_PATTERN.search(stripped_line):
-                        status["error"] = stripped_line
-                        status["changed"].set()
-                    elif status["url"] is None:
-                        match = _URL_PATTERN.search(stripped_line)
-                        if match:
-                            status["url"] = match.group().rstrip(".,;)")
-                            status["changed"].set()
-    except Exception as e:
-        status["error"] = f"Error reading process logs: {e}"
-        status["changed"].set()
-        logger.error(status["error"])
-    finally:
-        if pipe:
-            pipe.close()
-        status["changed"].set()
 
-def wait_for_startup(process, status, timeout):
-    """Require a URL in process output and no startup error."""
+def wait_for_startup(process, port, timeout):
     deadline = time.monotonic() + timeout
-    url_seen_at = None
-
     while time.monotonic() < deadline:
-        if status["error"]:
-            return status["error"]
-
         if process.poll() is not None:
-            return f"Process exited with code {process.returncode} before startup completed."
+            return f"BioGAIP exited with code {process.returncode}. Check the launch log."
+        if streamlit_ready(process.pid, port) and process.poll() is None:
+            return None
+        time.sleep(0.5)
+    return f"Streamlit did not become ready on port {port} within {timeout} seconds."
 
-        if status["url"] and url_seen_at is None:
-            url_seen_at = time.monotonic()
-
-        if url_seen_at is not None and time.monotonic() - url_seen_at >= 2:
-            if status["error"]:
-                return status["error"]
-            if process.poll() is None:
-                return None
-            return f"Process exited with code {process.returncode} before startup completed."
-
-        status["changed"].wait(timeout=min(0.2, max(0, deadline - time.monotonic())))
-        status["changed"].clear()
-
-    return f"No startup URL was detected within {timeout} seconds."
 
 def main():
     st.set_page_config(page_title="BioGAIP Easy Launcher", page_icon="🚀", layout="wide")
@@ -211,22 +175,19 @@ def main():
         st.session_state.config_method = None
         st.session_state.random_key = '_' + ''.join(random.choices(string.ascii_letters + string.digits, k=6))
         
-    biogaip_exe = get_biogaip_exe()
+    command = [sys.executable, "-m", "bioGen.cli"]
 
     if st.session_state.step == 1:
         st.header("Step 1: Environment Check")
         with st.expander("Details", expanded=True):
             st.write("Checking for BioGAIP environment executable...")
-            if biogaip_exe:
-                try:
-                    res = subprocess.run([biogaip_exe, '-h'], capture_output=True, text=True)
-                    st.success(f"✅ Executable found: `{biogaip_exe}`")
-                except Exception as e:
-                    logger.warning(f"Test execution failed: {e}")
-                    st.warning(f"⚠️ Executable found but test execution failed: {e}")
-            else:
-                st.error("❌ `biogaip` executable not found in Scripts or bin directories. Please ensure it is correctly installed via pip.")
+            try:
+                from streamlit_cookies_manager import EncryptedCookieManager
+                subprocess.run(command + ["-h"], capture_output=True, check=True)
+            except (ImportError, subprocess.SubprocessError, OSError) as exc:
+                st.error(f"Easy mode dependencies are unavailable: {exc}")
                 st.stop()
+            st.success(f"BioGAIP is available in `{sys.executable}`.")
 
         with st.expander("Advanced Options", expanded=True):
             force_mode = st.checkbox("Force Mode (allow multiple instances)", value=st.session_state.get('force_mode', False))
@@ -501,11 +462,6 @@ def main():
 
                     env = copy.deepcopy(os.environ)
                     
-                    exe_dir = os.path.dirname(biogaip_exe)
-                    current_path = env.get("PATH", "")
-                    if exe_dir not in current_path:
-                        env["PATH"] = exe_dir + os.pathsep + current_path
-
                     sid = params.get("session_id", "").strip()
                     if not sid:
                         sid = random.randbytes(3).hex()
@@ -544,7 +500,7 @@ def main():
                             lf.write("="*60 + "\n")
                             lf.write("🚀 BioGAIP Process Starting...\n")
                             lf.write("="*60 + "\n")
-                            lf.write(f"▶ COMMAND:\n  {biogaip_exe}\n\n")
+                            lf.write(f"▶ COMMAND:\n  {' '.join(command)}\n\n")
                             lf.write("▶ INJECTED ENVIRONMENT VARIABLES:\n")
                             
                             env_keys_to_print = [
@@ -564,13 +520,14 @@ def main():
                         logger.error(f"Failed to write initial log headers: {e}")
 
                     try:
-                        logger.info(f"Launching subprocess: {biogaip_exe}")
+                        logger.info(f"Launching subprocess: {' '.join(command)}")
                         
                         popen_kwargs = {
                             "env": env,
                             "stdout": subprocess.PIPE,
                             "stderr": subprocess.STDOUT,
                             "text": True,
+                            "errors": "replace",
                             "bufsize": 1
                         }
                         
@@ -580,22 +537,21 @@ def main():
                             popen_kwargs["start_new_session"] = True
 
                         process = subprocess.Popen(
-                            [biogaip_exe] + ["--port", str(port)], 
+                            command + ["--port", str(port)],
                             **popen_kwargs
                         )
                         
                         st.session_state.bypass_process = process
                         _ACTIVE_PROCESSES.add(process)
 
-                        status = {"url": None, "error": None, "changed": threading.Event()}
                         log_thread = threading.Thread(
                             target=stream_process_logs,
-                            args=(process.stdout, log_file_path, status),
+                            args=(process.stdout, log_file_path),
                             daemon=True
                         )
                         log_thread.start()
 
-                        startup_error = wait_for_startup(process, status, _STARTUP_TIMEOUT)
+                        startup_error = wait_for_startup(process, port, _STARTUP_TIMEOUT)
                         if startup_error:
                             st.session_state.biogaip_startup_error = startup_error
                             if process.poll() is None:
@@ -603,8 +559,8 @@ def main():
                             log_thread.join(timeout=2)
                             logger.error(f"BioGAIP startup failed: {startup_error}; log file: {log_file_path}")
                         else:
-                            st.session_state.biogaip_url = status["url"]
-                            logger.info(f"BioGAIP launched with PID {process.pid} at {status['url']}")
+                            st.session_state.biogaip_url = f"http://127.0.0.1:{port}"
+                            logger.info(f"BioGAIP launched with PID {process.pid} at {st.session_state.biogaip_url}")
 
                     except Exception as e:
                         logger.exception("Exception occurred during process launch")

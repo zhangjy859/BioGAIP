@@ -59,16 +59,21 @@ jobs:
 
       - name: Install Python Deps (Windows)
         if: runner.os == 'Windows'
-        run: python\python.exe -m pip install --no-compile streamlit==1.59.0 pyyaml psutil==7.0.0 requests
+        run: python\python.exe -m pip install --no-compile streamlit==1.59.0 pyyaml psutil==7.0.0 requests streamlit-cookies-manager==0.2.0
 
       - name: Install Python Deps (Unix)
         if: runner.os != 'Windows'
         run: |
           if [ -f "python/python" ]; then
-            python/python -m pip install --no-compile streamlit==1.59.0 pyyaml psutil==7.0.0 requests
+            python/python -m pip install --no-compile streamlit==1.59.0 pyyaml psutil==7.0.0 requests streamlit-cookies-manager==0.2.0
           else
-            python/bin/python3 -m pip install --no-compile streamlit==1.59.0 pyyaml psutil==7.0.0 requests
+            python/bin/python3 -m pip install --no-compile streamlit==1.59.0 pyyaml psutil==7.0.0 requests streamlit-cookies-manager==0.2.0
           fi
+
+      - name: Test Easy mode startup on Windows
+        if: runner.os == 'Windows'
+        working-directory: .
+        run: .\biolancher\script\windows_gui_v2\python\python.exe -B -m unittest -v easy_startup_tests
 
       - name: Build Application
         run: |

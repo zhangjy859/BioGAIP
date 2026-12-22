@@ -54,7 +54,7 @@ python prepare.py gui2
 Set-Location biolancher/script/windows_gui_v2
 curl.exe -fL -o python-build.tar.gz https://github.com/astral-sh/python-build-standalone/releases/download/20250828/cpython-3.12.11+20250828-x86_64-pc-windows-msvc-install_only_stripped.tar.gz
 tar.exe -xzf python-build.tar.gz
-.\python\python.exe -m pip install --no-compile streamlit==1.59.0 pyyaml psutil==7.0.0 requests
+.\python\python.exe -m pip install --no-compile streamlit==1.59.0 pyyaml psutil==7.0.0 requests streamlit-cookies-manager==0.2.0
 .\python\python.exe -m pip check
 npm.cmd ci
 npm.cmd run make

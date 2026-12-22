@@ -97,10 +97,10 @@ def main():
         subprocess.run(["chainlit", "run", target, "--port", args.port])
     elif args.command == "streamlit":
         target = os.path.join(base_dir, "web_v2", "app3.py")
-        subprocess.run(["streamlit", "run", target, "--server.port", args.port])
+        subprocess.run([sys.executable, "-m", "streamlit", "run", target, "--server.port", args.port])
     elif args.command is None:
         target = os.path.join(base_dir, "web_v2", "app3.py")
-        subprocess.run(["streamlit", "run", target, "--server.port", args.port])
+        subprocess.run([sys.executable, "-m", "streamlit", "run", target, "--server.port", args.port])
     else:
         sys.exit(0)
 

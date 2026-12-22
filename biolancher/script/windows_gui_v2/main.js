@@ -283,24 +283,9 @@ async function checkPackageInstalled(pythonPath, packageName) {
 }
 
 async function checkBiogaipInstalled(pythonPath) {
-  const pythonDir = path.dirname(pythonPath);
-  let searchPaths = process.platform === 'win32' 
-    ? [path.join(pythonDir, 'Scripts', 'biogaip.exe'), path.join(pythonDir, 'Scripts', 'biogaip.cmd'), path.join(pythonDir, 'Scripts', 'biogaip')]
-    : [path.join(pythonDir, 'biogaip')];
-
-  let biogaipPath = null;
-  for (const p of searchPaths) {
-    if (fs.existsSync(p)) {
-      biogaipPath = p;
-      break;
-    }
-  }
-
-  if (!biogaipPath) return false;
-
-  const isCmd = process.platform === 'win32' && biogaipPath.endsWith('.cmd');
-  const res = await runCommand(biogaipPath, ['-h'], { shell: isCmd });
-  return res.code === 0;
+  const probe = 'from streamlit_cookies_manager import EncryptedCookieManager; import bioGen.cli, psutil, playwright, autogen_core';
+  const result = await runCommand(pythonPath, ['-c', probe]);
+  return result.code === 0;
 }
 
 function checkPortReady(port) {
@@ -410,7 +395,7 @@ async function createWindow() {
       const pkgPath = app.isPackaged ? path.join(process.resourcesPath, 'src', 'pip_package') : path.join(__dirname, 'src', 'pip_package');
       if (fs.existsSync(pkgPath)) {
         const installRes = await runCommand(pythonPath, ['-m', 'pip', 'install', pkgPath], {}, sendToUILog);
-        if (installRes.code !== 0) {
+        if (installRes.code !== 0 || !(await checkBiogaipInstalled(pythonPath))) {
           showUIWarning('Installation failed. App will launch, but Easy Mode will be unavailable.');
           await new Promise(r => setTimeout(r, 3500));
         } else {
