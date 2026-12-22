@@ -1,0 +1,12 @@
+*
+!bioGen/
+!bioGen/**
+!.chainlit/
+!.chainlit/**
+!env_mini.yaml
+!start.sh
+!start_script.sh
+!onnx.tar.gz
+**/.env*
+**/__pycache__/
+**/.generated

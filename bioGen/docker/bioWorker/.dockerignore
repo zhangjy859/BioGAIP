@@ -1,0 +1,4 @@
+*
+!env.yaml
+!web_shell/
+!web_shell/web_shell_command_v8.py
