@@ -73,3 +73,17 @@ docker run --rm -p 127.0.0.1:8501:8501 \
 ```
 
 Open http://127.0.0.1:8501. Omitting the streamlit argument selects the legacy command-line path. Browser components and external models may still need network access.
+## Portable archives and continuous integration
+
+The Windows job creates ZIP and 7z archives from the same packaged directory. Both include the Python runtime and the launcher dependencies. ZIP uses standard Deflate. The smaller 7z archive requires a compatible extractor. Extract the entire folder before launching.
+
+To reproduce the archives locally after `npm run make`, run these commands from `biolancher/script/windows_gui_v2/out` with 7-Zip on PATH and fresh output names.
+
+```powershell
+7z a -t7z -mx=9 -mmt=4 make/portable.7z bioag-launcher-win32-x64
+7z a -tzip -mx=9 -mmt=4 make/portable.zip bioag-launcher-win32-x64
+7z t make/portable.7z
+7z t make/portable.zip
+```
+
+The documentation workflow builds and uploads the site on pushes to main. To publish it, run the workflow manually on main with the publish option enabled. The Docker workflow uses native Conda packages on ARM64 and excludes Intel-specific wheels from the exported x86 environment. A manual Docker workflow run publishes images to GHCR.

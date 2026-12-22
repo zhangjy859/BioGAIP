@@ -1,6 +1,12 @@
 name: Deploy HonKit from subfolder to GitHub Pages
 
 on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to the gh-pages branch
+        type: boolean
+        default: false
   push:
     branches: [ "main" ]
 
@@ -11,24 +17,30 @@ permissions:
 
 jobs:
   build-and-deploy:
-    if: false # disable now
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
 
       - name: setting Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7.2.0
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Build HonKit
         run: |
-          cd ./bioGen/document/                  
-          npm install --save-dev honkit-plugin-blockquote-callout gitbook-plugin-alerts
-          npx honkit build
+          cd ./bioGen/document/
+          npm ci
+          npx --no-install honkit build
+          test -s _book/index.html
 
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: documentation
+          path: bioGen/document/_book
+          if-no-files-found: error
       - name: Deploy GitHub Pages
+        if: inputs.publish && github.ref == 'refs/heads/main'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}

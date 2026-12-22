@@ -1,9 +1,9 @@
 ARG CONDA_SOURCE=builder
 # bring in the micromamba image so we can copy files from it
-FROM mambaorg/micromamba:2.3.2 as micromamba
+FROM mambaorg/micromamba:2.3.2 AS micromamba
 
 # Builder stage to install conda environment
-FROM ubuntu:22.04 as builder
+FROM ubuntu:22.04 AS builder
 
 USER root
 
@@ -55,8 +55,12 @@ RUN echo "channels:" > ~/.condarc && \
 # Set the working directory
 WORKDIR /app
 
-RUN micromamba install -y -n base python=3.11.5 && micromamba run -n base python -m pip config set global.extra-index-url "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple"
-COPY env_mini.yaml /tmp/env.yaml
+ARG TARGETARCH
+RUN if [ "$TARGETARCH" = arm64 ]; then python_version=3.11; else python_version=3.11.5; fi && \
+    micromamba install -y -n base python="$python_version" && micromamba run -n base python -m pip config set global.extra-index-url "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple"
+COPY --chown=$MAMBA_USER:$MAMBA_USER env_mini.yaml /tmp/env.yaml
+COPY arm64.sh /tmp/arm64.sh
+RUN if [ "$TARGETARCH" = arm64 ]; then bash /tmp/arm64.sh /tmp/env.yaml > /tmp/arm.yaml && mv /tmp/arm.yaml /tmp/env.yaml; fi
 RUN micromamba install -y -n base -f /tmp/env.yaml && \
     micromamba clean --all --yes
 
@@ -102,7 +106,6 @@ USER $MAMBA_USER
 
 SHELL ["/usr/local/bin/_dockerfile_shell.sh"]
 
-ENTRYPOINT ["/usr/local/bin/_entrypoint.sh"]
 # Optional: if you want to customize the ENTRYPOINT and have a conda
 # environment activated, then do this:
 # ENTRYPOINT ["/usr/local/bin/_entrypoint.sh", "my_entrypoint_program"]
@@ -190,7 +193,7 @@ RUN echo "" > /app/__init__.py
 
 # chown -R postgres:postgres /var/lib/postgresql && \
 RUN apt-get update && apt-get install -y gosu && \
-    apt-get install -y sshpass wget #&& \
+    apt-get install -y sshpass wget
     #chmod -R 0750 /var/lib/postgresql
 
 USER root
@@ -219,6 +222,6 @@ RUN cd /cache/chroma/onnx_models/all-MiniLM-L6-v2 && \
 
 #RUN cd /app/ && micromamba run -n base python -m pip install -e .
 
-ENV PYTHONPATH=$PYTHONPATH:/app/
+ENV PYTHONPATH=:/app/
 
 ENTRYPOINT ["/usr/local/bin/_entrypoint.sh", "/app/start_script.sh"]

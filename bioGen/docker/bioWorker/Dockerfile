@@ -1,9 +1,9 @@
 ARG CONDA_SOURCE=builder
 # bring in the micromamba image so we can copy files from it
-FROM mambaorg/micromamba:2.3.2 as micromamba
+FROM mambaorg/micromamba:2.3.2 AS micromamba
 
 # Builder stage to install conda environment
-FROM ubuntu:22.04 as builder
+FROM ubuntu:22.04 AS builder
 
 USER root
 
@@ -24,7 +24,7 @@ COPY --from=micromamba /usr/local/bin/_entrypoint.sh /usr/local/bin/_entrypoint.
 COPY --from=micromamba /usr/local/bin/_dockerfile_initialize_user_accounts.sh /usr/local/bin/_dockerfile_initialize_user_accounts.sh
 COPY --from=micromamba /usr/local/bin/_dockerfile_setup_root_prefix.sh /usr/local/bin/_dockerfile_setup_root_prefix.sh
 
-ENV DEBIAN_FRONTEND noninteractive
+ENV DEBIAN_FRONTEND=noninteractive
 ENV TZ=Asia/Kolkata DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt install tzdata -y && apt install net-tools vim man file -y
 RUN apt-get install -y build-essential
@@ -127,14 +127,6 @@ RUN chsh -s /usr/sbin/nologin root
 USER $MAMBA_USER
 
 SHELL ["/usr/local/bin/_dockerfile_shell.sh"]
-
-ENTRYPOINT ["/usr/local/bin/_entrypoint.sh"]
-# Optional: if you want to customize the ENTRYPOINT and have a conda
-# environment activated, then do this:
-# ENTRYPOINT ["/usr/local/bin/_entrypoint.sh", "my_entrypoint_program"]
-
-# You can modify the CMD statement as needed....
-CMD ["/bin/bash"]
 
 # set app work directory
 WORKDIR /app

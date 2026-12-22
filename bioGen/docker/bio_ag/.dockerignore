@@ -10,3 +10,5 @@
 **/.env*
 **/__pycache__/
 **/.generated
+
+!arm64.sh
