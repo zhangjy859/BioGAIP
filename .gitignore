@@ -2,7 +2,7 @@
 # BioGAIP .gitignore (Safe Mode)
 # ==========================================
 
-# --- 1. Python 编译与虚拟环境 ---
+# --- 1. Python bytecode and virtual environments ---
 __pycache__/
 *.py[cod]
 *$py.class
@@ -13,7 +13,7 @@ venv/
 .pytest_cache/
 .mypy_cache/
 
-# --- 2. IDE / 编辑器 / 系统缓存 ---
+# --- 2. Editors and system caches ---
 .idea/
 *.iml
 .vscode/*

@@ -176,7 +176,7 @@ Under the **recommended** server configuration, BioGAIP automatically completes 
 > Need more help uploading files? Check out these third-party tutorial videos:
 >
 > - **[FileZilla Tutorial: How To Connect To Server And Upload Files](https://www.youtube.com/watch?v=tHJ0ISOspRc)** (YouTube)  
-> - **[WinSCP 使用教程（Linux远程上传文件）](https://www.bilibili.com/video/BV1C5411o7h6?p=6&spm_id_from=333.788.videopod.episodes)** (Bilibili – see section 2.4)
+> - **[Uploading files to a Linux server with WinSCP](https://www.bilibili.com/video/BV1C5411o7h6?p=6&spm_id_from=333.788.videopod.episodes)** (Bilibili – see section 2.4)
 
 **Note for Docker users**: 
 

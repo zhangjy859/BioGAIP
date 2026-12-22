@@ -5,13 +5,13 @@ from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import sessionmaker
 
-# 定义 Base
+# Declare the ORM base.
 Base = declarative_base()
 
 
 #### SEE https://docs.chainlit.io/data-layers/sqlalchemy
 ### INITIAL SCHEMA FOR CHAINLIT
-# 用户表
+# Users
 class User(Base):
     __tablename__ = "users"
     id = Column(UUID(as_uuid=True), primary_key=True)
@@ -19,7 +19,7 @@ class User(Base):
     metadata_ = Column('metadata', JSONB, nullable=False)
     createdAt = Column(Text)
 
-# 线程表
+# Threads
 class Thread(Base):
     __tablename__ = "threads"
     id = Column(UUID(as_uuid=True), primary_key=True)
@@ -30,7 +30,7 @@ class Thread(Base):
     tags = Column(ARRAY(Text))
     metadata_ = Column('metadata', JSONB)
 
-# 步骤表（添加缺失的 defaultOpen 和 disableFeedback 列）
+# Steps
 class Step(Base):
     __tablename__ = "steps"
     id = Column(UUID(as_uuid=True), primary_key=True)
@@ -53,10 +53,10 @@ class Step(Base):
     showInput = Column(Text)
     language = Column(Text)
     indent = Column(Integer)
-    defaultOpen = Column(Boolean)  # 新添加的缺失列
-    disableFeedback = Column(Boolean)  # 可选添加，常见缺失列，允许 NULL
+    defaultOpen = Column(Boolean)  # Open by default.
+    disableFeedback = Column(Boolean)  # Nullable feedback setting.
 
-# 元素表
+# Elements
 class Element(Base):
     __tablename__ = "elements"
     id = Column(UUID(as_uuid=True), primary_key=True)
@@ -74,7 +74,7 @@ class Element(Base):
     mime = Column(Text)
     props = Column(JSONB)
 
-# 反馈表
+# Feedback
 class Feedback(Base):
     __tablename__ = "feedbacks"
     id = Column(UUID(as_uuid=True), primary_key=True)
@@ -83,23 +83,23 @@ class Feedback(Base):
     value = Column(Integer, nullable=False)
     comment = Column(Text)
 
-# 主函数：连接数据库并创建表
+# Initialize the database.
 if __name__ == "__main__":
-    # 替换为你的连接 URL（或从环境变量读取）
+    # Use your own database URL.
     DATABASE_URL = "postgresql://postgres:biogendata@127.0.0.1:5432/chainlit_db"
-    # DATABASE_URL = os.getenv("DATABASE_URL")  # 更安全的方式
+    # DATABASE_URL = os.getenv("DATABASE_URL")  # Read the URL from the environment.
 
-    engine = create_engine(DATABASE_URL, echo=True)  # echo=True 显示 SQL 日志
+    engine = create_engine(DATABASE_URL, echo=True)  # Log SQL statements.
 
-    # 删除现有表（警告：会丢失数据！）
+    # Warning: dropping tables destroys existing data.
     #print("Dropping existing tables...")
-    Base.metadata.drop_all(engine)  # 自动处理外键依赖
+    Base.metadata.drop_all(engine)  # Drop tables in dependency order.
     #print("Existing tables dropped!")
 
-    # 创建所有表
+    # Create all tables.
     Base.metadata.create_all(engine)
 
-    # 检查表
+    # Inspect the tables.
     Session = sessionmaker(bind=engine)
     session = Session()
     print("Database initialized successfully! Tables created:")

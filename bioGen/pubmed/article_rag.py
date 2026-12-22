@@ -142,7 +142,7 @@ class PubmedDocumentIndex:
             text = article.getArticleText()
             abstract = article.getAbstract()
 
-            # 处理可能为 None 的字段
+            # Handle nullable fields.
             abstract = abstract if abstract else "No abstract available."
             text = text if text else "No full text available."
 

@@ -9,7 +9,7 @@ as well as portable devices like Android tablets, if follow the guidance in this
 > We strongly recommend that users employ containerization technology to control file permissions and 
 > avoid potential security risks.
 
-BioGAIP包含两个主要部件**BioAG**和**BioWorker**, 以及一个图形化的部署向导**BioLaucher**, 所有的组件
+BioGAIP includes **BioAG**, **BioWorker**, and a graphical deployment wizard called **BioLauncher**.
 
 ## System prerequisites
 ### Linux

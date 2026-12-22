@@ -352,10 +352,10 @@ if __name__ == "__main__":
         pdf_file = article_c.getArticleText()
         return pdf_file
 
-    # 创建线程池
+    # Create a thread pool.
     article_nxml = {}
     with ThreadPoolExecutor(max_workers=19) as executor:
-        # 提交任务到线程池
+        # Submit the task to the pool.
         for article_c in artical_list:
             pubmed_id = article_c.getPubmedMainID()
             article_nxml[str(pubmed_id)] = executor.submit(download_article, article_c, output_dir).result()

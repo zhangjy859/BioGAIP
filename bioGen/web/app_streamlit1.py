@@ -136,7 +136,7 @@ def shutdown_server(host=None, api_key=None):
     if not api_key or not host:
         raise ValueError("API key is required")
     response = requests.post(f"{host}/shutdown", headers={"x-api-key": api_key})
-    response.raise_for_status()  # 如果响应状态码不是200，会抛出异常
+    response.raise_for_status()  # Raise an exception for HTTP errors.
     return response.json()
 
 # Tasks string

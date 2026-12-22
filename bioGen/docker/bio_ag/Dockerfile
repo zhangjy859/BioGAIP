@@ -52,7 +52,7 @@ RUN echo "channels:" > ~/.condarc && \
     echo "  conda-forge: https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud" >> ~/.condarc && \
     echo "  pytorch: https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud" >> ~/.condarc
 
-# 设置工作目录
+# Set the working directory
 WORKDIR /app
 
 RUN micromamba install -y -n base python=3.11.5 && micromamba run -n base python -m pip config set global.extra-index-url "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple"
@@ -110,7 +110,7 @@ ENTRYPOINT ["/usr/local/bin/_entrypoint.sh"]
 # You can modify the CMD statement as needed....
 CMD ["/bin/bash"]
 
-# 设置工作目录
+# Set the working directory
 WORKDIR /app
 
 ARG MAMBA_DOCKERFILE_ACTIVATE=1  # (otherwise python will not be found)

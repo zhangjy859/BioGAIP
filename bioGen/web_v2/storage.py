@@ -16,7 +16,7 @@ class BaseStorage:
         os.makedirs(self.persist_dir, exist_ok=True)
 
     def save_agents(self, team, file_path):
-        # 强制要求：Agents team 状态的持久化保持不变 (必须保持 JSON 格式)
+        # Keep persisted agent team state in JSON format.
         agent_state = asyncio.run(team.save_state())
         def _convert_datetimes(data):
             if isinstance(data, dict):

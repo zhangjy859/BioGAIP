@@ -1,8 +1,8 @@
-# 独立开发与发布
+# Development and release guide
 
-在仓库根目录执行下列命令。Python 入口使用 bioGen/，版本和依赖在 pyproject.toml。建议使用 Python 3.11 虚拟环境。
+Run commands from the repository root in a clean checkout. Use Python 3.11 for development. The Python package and current desktop launcher declare their versions in `pyproject.toml` and `biolancher/script/windows_gui_v2/package.json`. Keep the launcher lockfile in sync.
 
-## 开发
+## Local development
 
 ```powershell
 python -m venv .venv
@@ -10,34 +10,32 @@ python -m venv .venv
 python -m pip install -e .
 python -m unittest -v
 New-Item -ItemType Directory -Force local-config
-Copy-Item biolancher/script/windows_gui_v2/assets/system_config.yaml local-config/system_config.yaml
+if (!(Test-Path local-config/system_config.yaml)) {
+    Copy-Item biolancher/script/windows_gui_v2/assets/system_config.yaml local-config/system_config.yaml
+}
 ```
 
-首次配置时执行复制。已有配置请保留。编辑 local-config/system_config.yaml 的模型名、URL 和密钥。不要提交实际配置。每次打开新终端后，激活环境并设置配置文件绝对路径。
+Set the model, endpoint and key in `local-config/system_config.yaml`. Keep real credentials out of Git. Activate the virtual environment and set the absolute configuration path in each new shell.
 
 ```powershell
 $env:SYSTEM_CONFIG_YAML_PATH = (Resolve-Path local-config/system_config.yaml).Path
 biogaip streamlit
 ```
 
-默认端口为 8501。首次启动可能下载 Chromium。保留 biogen 和 session_explorer 命令。远程工具和模型服务需要另外配置。
+The web interface defaults to port 8501. The first launch may download Chromium. The `biogen` and `session_explorer` commands remain available. Model services and remote tools require separate configuration.
 
-## 构建
+## Build and maintain the packages
 
-- Python 包用 `python -m pip wheel --no-deps . -w dist`。发布前从干净检出构建，避免 build/ 中残留旧文件。安装时使用 `python -m pip install 路径.whl`。
-- Linux 或 WSL 使用 Docker、curl、sha256sum、Python 3 和 Bash。运行 `bash make.sh` 会下载并校验缺失的 ONNX 模型，构建 bioag:latest 与 bioworker:latest，导出根目录下同名的 _latest.tar.gz 文件。已有同名标签及归档会更新。容器运行配置见 bioGen/document/configure.md。
-- 桌面版先执行 `python prepare.py gui2`。进入 biolancher/script/windows_gui_v2，按 .github/workflows/biolauncher_release.yml 准备独立 python/ 和依赖，再执行 `npm ci` 和 `npm run make`。旧版使用 gui 及 windows_gui。安装包在 out/make/。
-- 会话浏览器与文档分别沿用 .github/workflows 下的 sesssion_explorer_github_release.yaml 和 deploy.yml。
+- Build the wheel with `python -m pip wheel --no-deps . -w dist`. Install it with `python -m pip install path/to/package.whl`. Build from a clean checkout to avoid stale files in `build/`.
+- Edit the application in `bioGen/`. Docker and the older desktop launcher share three overrides in `compat/docker/`. The current launcher uses one override in `compat/gui2/`. Review these files when changing the corresponding modules. Easy mode installs the standard Python package.
+- Run `python prepare.py gui2` for the current launcher or `python prepare.py gui` for the older launcher. The script replaces generated application directories. Keep manual edits outside them. Review `prepare.py`, `pyproject.toml` and `test_release.py` when adding runtime assets.
+- The session browser and documentation builds use `.github/workflows/sesssion_explorer_github_release.yaml` and `.github/workflows/deploy.yml`.
 
-## 维护约定
+## Container images
 
-只修改 bioGen/ 下的源码。历史 Docker 与旧版 GUI 的三个差异文件在 compat/docker，新版 GUI 的一个差异文件在 compat/gui2。修复涉及同名文件时检查对应版本。新版 GUI 的 Easy Mode 从标准 Python 包安装。
+On Linux or WSL, install Docker, curl, sha256sum, Python 3 and Bash. Run `bash make.sh` to download and verify the ONNX model if needed, build the two images and export `bioag_latest.tar.gz` and `bioworker_latest.tar.gz`. The build replaces the corresponding local latest tags and archives. See [configuration](bioGen/document/configure.md).
 
-prepare.py 按目标生成运行目录。生成的 bioGen 子目录每次重建，禁止在其中存放手工改动。添加运行资源时同步检查 prepare.py、pyproject.toml 和 test_release.py。构建脚本不会修改 README 或 Git 忽略规则。
-
-## 复用本地镜像的依赖
-
-如果本机有同平台且依赖版本匹配的旧镜像，可在 WSL 中执行以下命令。仅使用可信的本地镜像。先保留原标签对应的镜像，方便回退。
+To reuse trusted local images with compatible dependencies and architecture, preserve the original tags first.
 
 ```bash
 docker tag bioag:latest bioag:base-local
@@ -45,11 +43,11 @@ docker tag bioworker:latest bioworker:base-local
 BIOAG_CONDA_SOURCE=bioag:base-local BIOWORKER_CONDA_SOURCE=bioworker:base-local bash make.sh
 ```
 
-这会复用 /opt/conda 和 BioAG 的 .condarc，其余运行层与应用文件由当前仓库生成。更新依赖时请省略这两个参数，以重新安装依赖。两种构建都需要联网获取基础镜像和系统包。
+This copies only the Conda trees and the BioAG Conda configuration from the supplied images. Omit both variables when updating dependencies. Both paths need network access for base images and system packages.
 
-## Windows x64 安装器
+## Windows x64 installer
 
-在干净检出中运行。Forge 将独立 Python 运行时及应用资源放在 resources 下。不要在开发机上已经运行过的 envs/ 中打包本地环境。
+Use a clean checkout with Node.js and npm. Keep local environments out of the bundled resources.
 
 ```powershell
 python prepare.py gui2
@@ -62,11 +60,11 @@ npm.cmd ci
 npm.cmd run make
 ```
 
-启动时可跳过首次在线安装，进入 Advanced 模式。Easy 模式需要安装额外的依赖。
+Find the installer under `out/make/`. The first launch offers an optional online installation for Easy mode. See the [manual test checklist](WINDOWS_TEST.md).
 
-## 运行离线镜像
+## Run the exported images
 
-在 WSL 的归档目录下执行 `docker load -i bioag_latest.tar.gz` 和 `docker load -i bioworker_latest.tar.gz`。导入会更新同名 latest 标签，已有镜像请先添加备份标签。在仓库根目录准备好 local-config/system_config.yaml 后，可单独启动网页端。
+Run `docker load -i bioag_latest.tar.gz` and `docker load -i bioworker_latest.tar.gz` in the archive directory. These commands replace existing latest tags. Back up those tags first. After preparing the configuration, run the web interface from the repository root.
 
 ```bash
 docker run --rm -p 127.0.0.1:8501:8501 \
@@ -74,4 +72,4 @@ docker run --rm -p 127.0.0.1:8501:8501 \
   bioag:latest streamlit
 ```
 
-打开 http://127.0.0.1:8501 。省略 streamlit 参数会进入原有 CLI 路径。离线包包含镜像，首次运行浏览器组件以及使用外部模型仍可能需要联网。
+Open http://127.0.0.1:8501. Omitting the streamlit argument selects the legacy command-line path. Browser components and external models may still need network access.
