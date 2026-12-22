@@ -1,3 +1,4 @@
+ARG CONDA_SOURCE=builder
 # bring in the micromamba image so we can copy files from it
 FROM mambaorg/micromamba:2.3.2 as micromamba
 
@@ -68,6 +69,9 @@ RUN micromamba clean --all -y && \
     find /opt/conda/lib/python3.11/site-packages -name "*tests*" -type d -exec rm -rf {} + 2>/dev/null || true && \
     rm -rf /opt/conda/share/{man,doc,info} /opt/conda/include /opt/conda/lib/python3.11/idlelib
 
+# Reuse only the dependency tree when a compatible local image is supplied.
+FROM ${CONDA_SOURCE} AS dependencies
+
 # Final stage
 #FROM nvidia/cuda:12.9.0-base-ubuntu22.04
 FROM ubuntu:22.04
@@ -91,8 +95,8 @@ COPY --from=micromamba /usr/local/bin/_dockerfile_setup_root_prefix.sh /usr/loca
 RUN /usr/local/bin/_dockerfile_initialize_user_accounts.sh && \
     /usr/local/bin/_dockerfile_setup_root_prefix.sh
 
-COPY --from=builder --chown=$MAMBA_USER:$MAMBA_USER /opt/conda /opt/conda
-COPY --from=builder --chown=$MAMBA_USER:$MAMBA_USER /home/$MAMBA_USER/.condarc /home/$MAMBA_USER/.condarc
+COPY --from=dependencies --chown=$MAMBA_USER:$MAMBA_USER /opt/conda /opt/conda
+COPY --from=dependencies --chown=$MAMBA_USER:$MAMBA_USER /home/$MAMBA_USER/.condarc /home/$MAMBA_USER/.condarc
 
 USER $MAMBA_USER
 

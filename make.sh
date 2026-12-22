@@ -12,10 +12,10 @@ echo "913d7300ceae3b2dbc2c50d1de4baacab4be7b9380491c27fab7418616a16ec3  $model" 
 
 build_image() {
     local image=$1 context=$2 archive="${1}_latest.tar.gz"
-    docker build -t "$image:latest" "bioGen/docker/$context"
+    docker build --build-arg "CONDA_SOURCE=$3" -t "$image:latest" "bioGen/docker/$context"
     docker save "$image:latest" | gzip > "$archive.part"
     mv "$archive.part" "$archive"
 }
 
-build_image bioag bio_ag
-build_image bioworker bioWorker
+build_image bioag bio_ag "${BIOAG_CONDA_SOURCE:-builder}"
+build_image bioworker bioWorker "${BIOWORKER_CONDA_SOURCE:-builder}"

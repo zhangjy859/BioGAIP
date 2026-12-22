@@ -72,3 +72,6 @@ user_sessions/
 /bioGen/config/system_config.yaml
 /bioGen/config/config.yaml
 /local-config/
+/biolancher/script/windows_gui_v2/envs/biogen/
+/biolancher/script/windows_gui_v2/micromamba
+/biolancher/script/windows_gui_v2/micromamba.exe

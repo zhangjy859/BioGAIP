@@ -1,4 +1,5 @@
 const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+if (require('electron-squirrel-startup')) return;
 const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');

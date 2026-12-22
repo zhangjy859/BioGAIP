@@ -39,9 +39,15 @@
           ".streamlit",
           "bioag",
           "src",
-          "assets"
+          "assets",
+          "envs",
+          "requirements.txt"
         ],
-        "icon": "assets/logo"
+        "icon": "assets/logo",
+        "ignore": [
+          "^/(python|bioag|src|envs|assets|[.]streamlit|[.]chainlit|__pycache__)(/|$)",
+          "^/[^/]+[.](py|tar[.]gz|log)$"
+        ]
       },
       "makers": [
         {

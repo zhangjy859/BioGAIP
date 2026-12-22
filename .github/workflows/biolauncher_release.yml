@@ -59,20 +59,20 @@ jobs:
 
       - name: Install Python Deps (Windows)
         if: runner.os == 'Windows'
-        run: python\python.exe -m pip install streamlit pyyaml psutil
+        run: python\python.exe -m pip install --no-compile streamlit==1.59.0 pyyaml psutil==7.0.0 requests
 
       - name: Install Python Deps (Unix)
         if: runner.os != 'Windows'
         run: |
           if [ -f "python/python" ]; then
-            python/python -m pip install streamlit pyyaml psutil
+            python/python -m pip install --no-compile streamlit==1.59.0 pyyaml psutil==7.0.0 requests
           else
-            python/bin/python3 -m pip install streamlit pyyaml psutil
+            python/bin/python3 -m pip install --no-compile streamlit==1.59.0 pyyaml psutil==7.0.0 requests
           fi
 
       - name: Build Application
         run: |
-          npm install
+          npm ci
           npm run make
 
       - name: Create Windows ZIP

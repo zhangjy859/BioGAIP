@@ -1,3 +1,4 @@
+ARG CONDA_SOURCE=builder
 # bring in the micromamba image so we can copy files from it
 FROM mambaorg/micromamba:2.3.2 as micromamba
 
@@ -79,6 +80,9 @@ RUN micromamba install -y -n base -c conda-forge -c bioconda qualimap bamtools d
 
 RUN micromamba clean --all --yes
 
+# Reuse only the dependency tree when a compatible local image is supplied.
+FROM ${CONDA_SOURCE} AS dependencies
+
 # Final stage
 FROM ubuntu:22.04
 
@@ -114,7 +118,7 @@ RUN apt update && apt install -y curl iputils-ping wget parallel tree build-esse
 
 RUN rm -rf /var/lib/apt/lists
 
-COPY --from=builder --chown=$MAMBA_USER:$MAMBA_USER /opt/conda /opt/conda
+COPY --from=dependencies --chown=$MAMBA_USER:$MAMBA_USER /opt/conda /opt/conda
 RUN chmod a+rwx -R /opt/conda/conda-meta/
 
 ## safely enhance
