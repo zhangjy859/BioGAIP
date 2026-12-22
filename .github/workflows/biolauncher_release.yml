@@ -12,7 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: ${{ matrix.os }}
-
+    continue-on-error: ${{ matrix.os == 'ubuntu-latest' }}
 
     strategy:
       fail-fast: false
@@ -145,7 +145,7 @@ jobs:
 
             Windows users can choose the smaller 7z archive, a ZIP archive or Setup.exe.
             Both portable archives include the same files. Extract before running.
-            macOS builds target Apple silicon. Linux builds include DEB and RPM packages.
+            macOS builds target Apple silicon. Linux DEB and RPM packages are included when the Linux build succeeds.
 
           files: |
             release-artifacts/**/*.exe
