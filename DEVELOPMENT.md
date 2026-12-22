@@ -45,6 +45,22 @@ BIOAG_CONDA_SOURCE=bioag:base-local BIOWORKER_CONDA_SOURCE=bioworker:base-local 
 
 This copies only the Conda trees and the BioAG Conda configuration from the supplied images. Omit both variables when updating dependencies. Both paths need network access for base images and system packages.
 
+BioWorker removes the Conda package cache and Python bytecode with matching source files before copying the environment into the runtime image. The build stops if an installed symbolic link points into the cache. Python may regenerate bytecode on first use. Reinstalling packages offline requires a separate package cache.
+
+### Transfer an existing Docker image
+
+Run the following commands in Linux or WSL with Docker and Zstandard installed. The first argument is an image tag or an existing Docker save archive ending in `.tar`. The second is the output path without the extension. The archive retains the source image tag. Loading it can replace that tag on the destination machine.
+
+```bash
+IMAGE_COMPRESSION=zstd bash export-image.sh bioworker:latest bioworker_latest
+sha256sum -c bioworker_latest.tar.zst.sha256
+zstd -dc bioworker_latest.tar.zst | docker load
+```
+
+Transfer both the archive and its checksum. Run the verification and import commands in the destination directory. For gzip, omit `IMAGE_COMPRESSION`, verify the `.tar.gz.sha256` file and run `docker load -i bioworker_latest.tar.gz`. The exporter uses pigz when available and falls back to gzip. Set `IMAGE_COMPRESSION=zstd` when running `bash make.sh` to use Zstandard for both images.
+
+Tag releases use gzip for offline archives. Manual Docker releases also offer Zstandard. The workflow uploads the compressed files without further compression and requests level 9 gzip for registry layers. The offline archive setting does not affect registry pulls.
+
 ## Windows x64 installer
 
 Use a clean checkout with Node.js and npm. Keep local environments out of the bundled resources.

@@ -44,6 +44,10 @@ out/
 *.sif
 *.tar
 *.tar.gz
+*.tar.zst
+*.tar.gz.sha256
+*.tar.zst.sha256
+*.tar.*.part.*
 *.tgz
 *.deb
 

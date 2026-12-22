@@ -2,6 +2,12 @@ name: Release to GitHub Packages
 
 on:
   workflow_dispatch:
+    inputs:
+      compression:
+        description: Offline archive compression
+        type: choice
+        default: gzip
+        options: [gzip, zstd]
   push:
     tags: [ 'v*' ]
 
@@ -63,8 +69,13 @@ jobs:
             -e 's/ && micromamba run -n base python -m pip config set.*//g' {} +
 
       - name: Build, Push & Export
+        env:
+          IMAGE_COMPRESSION: ${{ inputs.compression || 'gzip' }}
         run: |
           set -euo pipefail
+          if [[ $IMAGE_COMPRESSION == zstd ]]; then
+            command -v zstd || sudo apt-get install -y zstd
+          fi
 
           REF=${GITHUB_REF_NAME:-latest}
           REF=${REF//\//-}
@@ -76,10 +87,10 @@ jobs:
 
           echo "Pushing multi-arch ${NAME} to GHCR..."
           docker buildx build \
-            --push \
+            --output type=registry,compression=gzip,compression-level=9,force-compression=true \
             --platform linux/amd64,linux/arm64 \
             -t ${IMAGE}:${REF} \
-            --label "org.opencontainers.image.description=Run 'docker pull ${IMAGE}:${REF}' for online deployment. Download .tar.gz for offline." \
+            --label "org.opencontainers.image.description=Run 'docker pull ${IMAGE}:${REF}' for online deployment. Download the offline archive for local import." \
             "${DIR}"
 
           echo "Exporting offline tarballs for ${NAME}..."
@@ -91,20 +102,25 @@ jobs:
             if ! docker buildx build \
               --platform linux/${arch} \
               -t ${IMAGE}:${REF}-${arch} \
-              --output type=docker,dest=${{ github.workspace }}/${TAR_FILE} \
+              --output "type=docker,dest=${TAR_FILE}" \
               ${DIR}; then
 
               echo "::error::Failed to build ${NAME} for ${arch}. Stopping."
               exit 1
             fi
 
-            gzip ${{ github.workspace }}/${TAR_FILE}
+            bash export-image.sh "$TAR_FILE" "${TAR_FILE%.tar}"
+            rm -- "$TAR_FILE"
           done
 
       - name: Upload Offline Tarballs
         uses: actions/upload-artifact@v7.0.2
         with:
           name: Docker-Offline-${{ matrix.app }}-${{ github.run_id }}
-          path: "*.tar.gz"
+          path: |
+            *.tar.gz
+            *.tar.zst
+            *.tar.*.sha256
+          compression-level: 0
           if-no-files-found: error
           retention-days: 14
