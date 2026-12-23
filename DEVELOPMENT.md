@@ -70,13 +70,26 @@ python prepare.py gui2
 Set-Location biolancher/script/windows_gui_v2
 curl.exe -fL -o python-build.tar.gz https://github.com/astral-sh/python-build-standalone/releases/download/20250828/cpython-3.12.11+20250828-x86_64-pc-windows-msvc-install_only_stripped.tar.gz
 tar.exe -xzf python-build.tar.gz
-.\python\python.exe -m pip install --no-compile streamlit==1.59.0 pyyaml psutil==7.0.0 requests streamlit-cookies-manager==0.2.0
-.\python\python.exe -m pip check
+python install_runtime.py
 npm.cmd ci
 npm.cmd run make
 ```
 
-Find the installer under `out/make/`. The first launch offers an optional online installation for Easy mode. See the [manual test checklist](WINDOWS_TEST.md).
+`install_runtime.py` installs into the bundled portable Python. It has two
+flavours:
+
+- `python install_runtime.py` (full, default): installs the complete
+  `requirements.txt` and BioGAIP (from `src/pip_package`), so the packaged app
+  ships fully self-contained.
+- `python install_runtime.py --flavor mini`: installs only the five launcher
+  dependencies needed to boot Streamlit; BioGAIP and its heavier deps stay for
+  the optional first-run online setup (smaller package).
+
+Pass `--fallback-mini` to fall back to the mini set when a full install fails
+(e.g. on macOS). Set `PIP_INDEX_URL` to override the mirror pinned in
+`requirements.txt`.
+
+Find the installer under `out/make/`.
 
 ## Run the exported images
 

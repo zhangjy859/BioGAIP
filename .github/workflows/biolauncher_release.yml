@@ -17,7 +17,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        include:
+          # Every platform ships both a slim build (no deps, online first-run
+          # setup) and a full build (all deps preinstalled).
+          - os: windows-latest
+            variant: mini
+          - os: windows-latest
+            variant: full
+          - os: ubuntu-latest
+            variant: mini
+          - os: ubuntu-latest
+            variant: full
+          - os: macos-latest
+            variant: mini
+          - os: macos-latest
+            variant: full
 
     defaults:
       run:
@@ -56,18 +70,18 @@ jobs:
           curl -fL --retry 3 -o python-build.tar.gz "https://github.com/astral-sh/python-build-standalone/releases/download/20250828/cpython-3.11.13+20250828-aarch64-apple-darwin-install_only_stripped.tar.gz"
           tar -xzf python-build.tar.gz
 
-      - name: Install Python Deps (Windows)
-        if: runner.os == 'Windows'
-        run: python\python.exe -m pip install --no-compile streamlit==1.59.0 pyyaml psutil==7.0.0 requests streamlit-cookies-manager==0.2.0
+      - name: Install dependencies (full)
+        if: matrix.variant == 'full'
+        run: python install_runtime.py --flavor full${{ runner.os == 'macOS' && ' --fallback-mini' || '' }}
+        continue-on-error: ${{ runner.os == 'macOS' }}
+        env:
+          PIP_INDEX_URL: https://pypi.org/simple
 
-      - name: Install Python Deps (Unix)
-        if: runner.os != 'Windows'
-        run: |
-          if [ -f "python/python" ]; then
-            python/python -m pip install --no-compile streamlit==1.59.0 pyyaml psutil==7.0.0 requests streamlit-cookies-manager==0.2.0
-          else
-            python/bin/python3 -m pip install --no-compile streamlit==1.59.0 pyyaml psutil==7.0.0 requests streamlit-cookies-manager==0.2.0
-          fi
+      - name: Install dependencies (mini)
+        if: matrix.variant == 'mini'
+        run: python install_runtime.py --flavor mini
+        env:
+          PIP_INDEX_URL: https://pypi.org/simple
 
       - name: Test Easy mode startup on Windows
         if: runner.os == 'Windows'
@@ -83,24 +97,44 @@ jobs:
         run: |
           npm ci
           npm run make
+        env:
+          PIP_INDEX_URL: https://pypi.org/simple
+          BIOGAIP_FLAVOR: ${{ matrix.variant }}
+
+      - name: Rename Windows installer
+        if: runner.os == 'Windows'
+        working-directory: biolancher/script/windows_gui_v2/out/make/squirrel.windows/x64
+        run: Rename-Item 'bioag-launcher-1.9.3 Setup.exe' "BioGAIP-1.9.3-${{ matrix.variant }}-Setup-x64.exe"
 
       - name: Compress and verify Windows portable packages
         if: runner.os == 'Windows'
         working-directory: biolancher/script/windows_gui_v2/out
         run: |
           $folder = 'bioag-launcher-win32-x64'
+          $variant = '${{ matrix.variant }}'
           foreach ($format in '7z', 'zip') {
-            $archive = "make/$folder.$format"
+            $archive = "make/${folder}-${variant}.$format"
             7z a "-t$format" -mx=9 -mmt=4 $archive $folder
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             7z t $archive
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
 
+      - name: Tag non-Windows artifacts with variant
+        if: runner.os != 'Windows'
+        working-directory: biolancher/script/windows_gui_v2/out/make
+        run: |
+          shopt -s nullglob
+          for f in *.dmg deb/*/*.deb rpm/*/*.rpm zip/*/*/*.zip; do
+            [ -f "$f" ] || continue
+            base="${f%.*}"; ext="${f##*.}"
+            mv "$f" "${base}-${{ matrix.variant }}.${ext}"
+          done
+
       - name: Upload Installer Packages
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: app-installer-${{ matrix.os }}
+          name: app-installer-${{ matrix.os }}-${{ matrix.variant }}
           path: |
             biolancher/script/windows_gui_v2/out/make/**/*.exe
             biolancher/script/windows_gui_v2/out/make/**/*.dmg
@@ -113,7 +147,7 @@ jobs:
         if: runner.os != 'Linux'
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: app-portable-${{ matrix.os }}
+          name: app-portable-${{ matrix.os }}-${{ matrix.variant }}
           path: |
             biolancher/script/windows_gui_v2/out/make/**/*.zip
             biolancher/script/windows_gui_v2/out/make/**/*.7z
@@ -143,6 +177,7 @@ jobs:
           body: |
             Automated build via GitHub Actions.
 
+            Windows ships two flavours: `mini` (slim, installs BioGAIP and its dependencies on first run) and `full` (all dependencies preinstalled). macOS and Linux ship both flavours too.
             Windows users can choose the smaller 7z archive, a ZIP archive or Setup.exe.
             Both portable archives include the same files. Extract before running.
             macOS builds target Apple silicon. Linux DEB and RPM packages are included when the Linux build succeeds.
