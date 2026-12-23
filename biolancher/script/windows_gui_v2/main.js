@@ -7,6 +7,28 @@ const net = require('net');
 
 let mainWindow;
 let streamlitProcess;
+let logDir;
+
+function record(event, details = {}) {
+  if (!logDir) return;
+  try {
+    const data = { time: new Date().toISOString(), pid: process.pid, event, ...details };
+    fs.appendFileSync(path.join(logDir, 'launcher.jsonl'), JSON.stringify(data) + '\n');
+  } catch {
+    // Diagnostic I/O must never prevent startup or shutdown.
+  }
+}
+
+process.on('uncaughtExceptionMonitor', error => record('main-error', { name: error.name, code: error.code }));
+process.on('uncaughtException', error =>
+  record('uncaught-exception', { name: error.name, message: error.message, stack: String(error.stack || '').split('\n').slice(0, 6) }));
+process.on('unhandledRejection', reason =>
+  record('unhandled-rejection', { reason: String(reason && reason.stack ? reason.stack : reason) }));
+app.on('render-process-gone', (_, contents, info) =>
+  record('renderer-exit', { reason: info.reason, code: info.exitCode }));
+app.on('child-process-gone', (_, info) =>
+  record('electron-child-exit', { type: info.type, reason: info.reason, code: info.exitCode }));
+app.on('quit', (_, code) => record('quit', { code }));
 
 const PORT = 8503;
 const SHOW_MODE_SELECTION = true;
@@ -184,9 +206,154 @@ function getSelectionHTML(easyModeAvailable) {
       @keyframes spin { 100% { transform: rotate(360deg); } }
       .loading-text { font-size: 14px; color: #4e5969; display: none; margin-top: 16px; }
       .loading-container { margin-top: 40px; height: 60px; }
+
+      .update-hint { position: fixed; top: 16px; right: 20px; z-index: 20; user-select: none; }
+      .update-pill {
+        display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px 7px 9px;
+        border-radius: 999px; background: #ffffff; color: #1d2129; font: inherit; font-size: 13px; font-weight: 500;
+        cursor: pointer; border: 1px solid rgba(22, 119, 255, 0.18);
+        box-shadow: 0 4px 14px rgba(22, 119, 255, 0.12), 0 1px 3px rgba(0, 0, 0, 0.04);
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+      .update-pill:hover, .update-hint.is-open .update-pill {
+        transform: translateY(-1px); border-color: rgba(22, 119, 255, 0.45);
+        box-shadow: 0 6px 18px rgba(22, 119, 255, 0.18), 0 2px 4px rgba(0, 0, 0, 0.04);
+      }
+      .update-icon {
+        width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+        background: linear-gradient(135deg, #1677ff, #4096ff); color: #ffffff; font-size: 11px; font-weight: 700;
+        font-style: normal; line-height: 1;
+      }
+      .update-tooltip {
+        position: absolute; top: 100%; right: 0; padding-top: 12px; width: 340px;
+        opacity: 0; visibility: hidden; transform: translateY(-6px) scale(0.98); transform-origin: top right;
+        transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease; pointer-events: none;
+      }
+      .update-hint:hover .update-tooltip, .update-hint:focus-within .update-tooltip, .update-hint.is-open .update-tooltip {
+        opacity: 1; visibility: visible; transform: translateY(0) scale(1); pointer-events: auto;
+      }
+      .update-tooltip-card {
+        position: relative; background: #ffffff; border: 1px solid rgba(0, 0, 0, 0.06); border-radius: 14px;
+        padding: 14px 16px; text-align: left;
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.14), 0 4px 10px rgba(0, 0, 0, 0.05);
+      }
+      .update-tooltip-card::before {
+        content: ""; position: absolute; top: -6px; right: 26px; width: 12px; height: 12px;
+        background: #ffffff; border-left: 1px solid rgba(0, 0, 0, 0.06); border-top: 1px solid rgba(0, 0, 0, 0.06);
+        transform: rotate(45deg);
+      }
+      .update-tooltip-title { font-size: 14px; font-weight: 600; color: #1d2129; margin-bottom: 4px; }
+      .update-row { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
+      .update-row + .update-row { border-top: 1px solid #f0f1f3; }
+      .update-tag {
+        align-self: flex-start; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+        letter-spacing: 0.2px;
+      }
+      .update-tag-easy { color: #0958d9; background: #e6f4ff; }
+      .update-tag-advanced { color: #ad6800; background: #fff7e6; }
+      .update-text { font-size: 12.5px; color: #4e5969; line-height: 1.55; }
+
+      .compat-hint { position: fixed; top: 60px; right: 20px; z-index: 21; user-select: none; }
+      .compat-pill {
+        display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px 7px 9px;
+        border-radius: 999px; background: #ffffff; color: #1d2129; font: inherit; font-size: 13px; font-weight: 500;
+        cursor: pointer; border: 1px solid rgba(250, 140, 22, 0.28);
+        box-shadow: 0 4px 14px rgba(250, 140, 22, 0.14), 0 1px 3px rgba(0, 0, 0, 0.04);
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+      .compat-pill:hover, .compat-hint.is-open .compat-pill {
+        transform: translateY(-1px); border-color: rgba(250, 140, 22, 0.5);
+        box-shadow: 0 6px 18px rgba(250, 140, 22, 0.2), 0 2px 4px rgba(0, 0, 0, 0.04);
+      }
+      .compat-icon {
+        width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+        background: linear-gradient(135deg, #ff9c00, #ffb84d); color: #ffffff; font-size: 11px; font-weight: 700;
+        font-style: normal; line-height: 1;
+      }
+      .compat-tooltip {
+        position: absolute; top: 100%; right: 0; padding-top: 12px; width: 340px;
+        opacity: 0; visibility: hidden; transform: translateY(-6px) scale(0.98); transform-origin: top right;
+        transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease; pointer-events: none;
+      }
+      .compat-hint.is-open .compat-tooltip {
+        opacity: 1; visibility: visible; transform: translateY(0) scale(1); pointer-events: auto;
+      }
+      .compat-tooltip-card {
+        position: relative; background: #ffffff; border: 1px solid rgba(0, 0, 0, 0.06); border-radius: 14px;
+        padding: 14px 16px; text-align: left;
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.14), 0 4px 10px rgba(0, 0, 0, 0.05);
+      }
+      .compat-tooltip-card::before {
+        content: ""; position: absolute; top: -6px; right: 26px; width: 12px; height: 12px;
+        background: #ffffff; border-left: 1px solid rgba(0, 0, 0, 0.06); border-top: 1px solid rgba(0, 0, 0, 0.06);
+        transform: rotate(45deg);
+      }
+      .compat-tooltip-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+      .compat-tooltip-title { font-size: 14px; font-weight: 600; color: #1d2129; }
+      .compat-close {
+        border: none; background: transparent; color: #86909c; cursor: pointer; font-size: 18px; line-height: 1;
+        padding: 0 2px; border-radius: 6px; transition: color 0.15s ease, background 0.15s ease;
+      }
+      .compat-close:hover { color: #1d2129; background: #f2f3f5; }
+      .compat-row { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
+      .compat-row + .compat-row { border-top: 1px solid #f0f1f3; }
+      .compat-tag {
+        align-self: flex-start; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+        letter-spacing: 0.2px;
+      }
+      .compat-tag-easy { color: #0958d9; background: #e6f4ff; }
+      .compat-tag-advanced { color: #ad6800; background: #fff7e6; }
+      .compat-text { font-size: 12.5px; color: #4e5969; line-height: 1.55; }
     </style>
   </head>
   <body>
+    <div class="update-hint" id="update-hint">
+      <button class="update-pill" type="button" aria-haspopup="true" aria-label="BioAG update notice">
+        <span class="update-icon">i</span>
+        <span>What's new</span>
+      </button>
+      <div class="update-tooltip" role="tooltip">
+        <div class="update-tooltip-card">
+          <div class="update-tooltip-title">BioAG update</div>
+          <div class="update-row">
+            <span class="update-tag update-tag-easy">Easy Mode · BioAG 1.9.3</span>
+            <span class="update-text">Upgraded to BioAG 1.9.3 with new feature updates.</span>
+          </div>
+          <div class="update-row">
+            <span class="update-tag update-tag-advanced">Advanced Mode</span>
+            <span class="update-text">BioAG may not be updated yet. Updates will be rolled out gradually — please refer to the actual version.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="compat-hint is-open" id="compat-hint">
+      <button class="compat-pill" type="button" aria-haspopup="true" aria-label="Model compatibility notice">
+        <span class="compat-icon">!</span>
+        <span>Compatibility notice</span>
+      </button>
+      <div class="compat-tooltip" role="dialog" aria-label="Model compatibility">
+        <div class="compat-tooltip-card">
+          <div class="compat-tooltip-head">
+            <span class="compat-tooltip-title">Model compatibility</span>
+            <button class="compat-close" type="button" aria-label="Close">×</button>
+          </div>
+          <div class="compat-row">
+            <span class="compat-text">Some OpenAI-compatible models (e.g. Qwen) may hit a function-calling issue.</span>
+          </div>
+          <div class="compat-row">
+            <span class="compat-tag compat-tag-easy">Easy Mode · fixed</span>
+            <span class="compat-text">Resolved in the new Easy Mode.</span>
+          </div>
+          <div class="compat-row">
+            <span class="compat-tag compat-tag-advanced">Advanced Mode</span>
+            <span class="compat-text">May still be affected — a fix is planned for a future release.</span>
+          </div>
+          <div class="compat-row">
+            <span class="compat-text"><b>Tip:</b> Easy Mode already covers most workflows.</span>
+          </div>
+        </div>
+      </div>
+    </div>
     <div class="container">
       <div class="title">Select Workspace Mode</div>
       <div class="cards" id="cards">
@@ -209,6 +376,32 @@ function getSelectionHTML(easyModeAvailable) {
     </div>
     <script>
       const { ipcRenderer } = require('electron');
+      const updateHint = document.getElementById('update-hint');
+      updateHint.querySelector('.update-pill').addEventListener('click', (e) => {
+        e.stopPropagation();
+        updateHint.classList.toggle('is-open');
+      });
+      document.addEventListener('click', (e) => {
+        if (!updateHint.contains(e.target)) updateHint.classList.remove('is-open');
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') updateHint.classList.remove('is-open');
+      });
+      const compatHint = document.getElementById('compat-hint');
+      compatHint.querySelector('.compat-pill').addEventListener('click', (e) => {
+        e.stopPropagation();
+        compatHint.classList.toggle('is-open');
+      });
+      compatHint.querySelector('.compat-close').addEventListener('click', (e) => {
+        e.stopPropagation();
+        compatHint.classList.remove('is-open');
+      });
+      document.addEventListener('click', (e) => {
+        if (!compatHint.contains(e.target)) compatHint.classList.remove('is-open');
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') compatHint.classList.remove('is-open');
+      });
       function selectMode(mode) {
         document.getElementById('cards').style.pointerEvents = 'none';
         document.getElementById('cards').style.opacity = '0.5';
@@ -347,6 +540,10 @@ async function createWindow() {
     }
   });
 
+  mainWindow.webContents.on('did-fail-load', (event, code, desc, url) => {
+    record('did-fail-load', { code, desc, url });
+  });
+
   await mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(LOADING_HTML)}`);
 
   app.on('certificate-error', (event, webContents, url, error, certificate, callback) => {
@@ -427,9 +624,36 @@ async function createWindow() {
       '--server.enableXsrfProtection', 'false'
     ], {
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env, PYTHONUNBUFFERED: '1' }
+      env: { ...process.env, PYTHONUNBUFFERED: '1', PYTHONFAULTHANDLER: '1',
+        // Disable Streamlit's file watcher on Windows: the watchdog backend can
+        // crash there and take down the easy-mode server that hosts this window.
+        ...(process.platform === 'win32' ? { STREAMLIT_SERVER_FILE_WATCHER_TYPE: 'none' } : {}),
+        ...(logDir ? { BIOGAIP_LOG_DIR: logDir } : {}) }
     });
 
+    const child = streamlitProcess;
+    record('launcher-server-start', { mode, child: child.pid });
+    // Capture the Streamlit server's full output for post-mortem diagnosis.
+    let serverLogStream = null;
+    if (logDir) {
+      try {
+        const serverLog = path.join(logDir, `streamlit-${child.pid}.log`);
+        serverLogStream = fs.createWriteStream(serverLog, { flags: 'a' });
+        serverLogStream.write(`[${new Date().toISOString()}] spawn mode=${mode} pid=${child.pid} cmd=streamlit-run\n`);
+        record('launcher-server-log', { file: serverLog });
+      } catch { /* diagnostic I/O must never break startup */ }
+    }
+    // Drain both pipes even when the window is idle. Never copy raw credentials into diagnostics.
+    for (const pipe of [child.stdout, child.stderr]) {
+      pipe.on('error', error => record('pipe-error', { code: error.code }));
+      if (serverLogStream) {
+        pipe.on('data', data => { try { serverLogStream.write(data); } catch {} });
+      }
+    }
+    child.stderr.on('data', data => {
+      const match = data.toString().match(/(?:^|\n)([\w.]+(?:Error|Exception)):/);
+      if (match) record('launcher-server-error', { type: match[1] });
+    });
     let loaded = false;
     const tryLoad = () => {
       if (loaded || !mainWindow) return;
@@ -447,7 +671,13 @@ async function createWindow() {
       if (output.includes('You can now view your Streamlit app') || output.includes('Local URL')) tryLoad();
     });
 
+    child.once('exit', (code, signal) => {
+      clearInterval(checkInterval);
+      record('launcher-server-exit', { code, signal, requested: child.killed });
+      if (streamlitProcess === child) streamlitProcess = null;
+    });
     streamlitProcess.on('error', (err) => {
+      record('launcher-spawn-error', { code: err.code });
       if (checkInterval) clearInterval(checkInterval);
       dialog.showErrorBox('Startup Failed', err.message);
     });
@@ -456,6 +686,7 @@ async function createWindow() {
   if (SHOW_MODE_SELECTION) {
     await mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(getSelectionHTML(easyModeAvailable))}`);
     ipcMain.once('mode-selected', (event, mode) => {
+      record('mode-selected', { mode });
       startStreamlit(mode);
     });
   } else {
@@ -463,7 +694,12 @@ async function createWindow() {
     startStreamlit('advanced');
   }
 
+  mainWindow.on('close', () => {
+    record('window-close', { windows: BrowserWindow.getAllWindows().length });
+  });
+
   mainWindow.on('closed', () => {
+    record('window-closed');
     mainWindow = null;
     if (streamlitProcess) {
       streamlitProcess.kill();
@@ -473,6 +709,13 @@ async function createWindow() {
 }
 
 app.on('ready', async () => {
+  try {
+    logDir = path.join(process.env.LOCALAPPDATA || app.getPath('userData'), 'BioGAIP', 'logs');
+    fs.mkdirSync(logDir, { recursive: true });
+    record('launcher-start', { version: app.getVersion(), port: PORT });
+  } catch {
+    logDir = undefined;
+  }
   if (await isPortInUse(PORT)) {
     dialog.showMessageBoxSync({ type: 'warning', title: 'Port Occupied', message: `Port ${PORT} is already in use.`, buttons: ['OK'] });
     app.quit();
@@ -482,6 +725,7 @@ app.on('ready', async () => {
 });
 
 app.on('window-all-closed', () => {
+  record('window-all-closed', { platform: process.platform });
   if (process.platform !== 'darwin') app.quit();
 });
 

@@ -1,4 +1,4 @@
-"""Launch BioGAIP locally and save runtime logs in the current directory."""
+"""Launch BioGAIP locally and save runtime logs in the launcher log directory."""
 
 import os
 import sys
@@ -11,12 +11,16 @@ import string
 import random
 import copy
 from http.client import HTTPConnection, HTTPException
+from datetime import datetime
 import psutil
 import yaml
 import atexit
 import logging
 import signal
+import re
+import tempfile
 import traceback
+import webbrowser
 import streamlit as st
 
 logging.basicConfig(
@@ -53,7 +57,48 @@ def streamlit_ready(pid, port):
     return False
 
 
+def runtime_log_path():
+    root = os.environ.get("BIOGAIP_LOG_DIR", os.getcwd())
+    try:
+        os.makedirs(root, exist_ok=True)
+        fd, path = tempfile.mkstemp(prefix="bioag-", suffix=".log", dir=root)
+    except OSError:
+        fd, path = tempfile.mkstemp(prefix="bioag-", suffix=".log")
+    os.close(fd)
+    return path
+
+
+def lifecycle(path, event):
+    try:
+        with open(path, "a", encoding="utf-8") as log:
+            log.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {event}\n")
+    except OSError:
+        pass
+
+
+def monitor_process(process, port, path):
+    """Observe health without restarting the server or touching Streamlit state."""
+    started = time.monotonic()
+    previous = None
+    last_report = 0
+    while process.poll() is None:
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            healthy = streamlit_ready(process.pid, port)
+            now = time.monotonic()
+            if healthy != previous or now - last_report >= 60:
+                lifecycle(path, f"health={healthy} pid={process.pid} port={port} elapsed={now-started:.0f}s")
+                previous, last_report = healthy, now
+    code = process.returncode
+    lifecycle(path, f"CLI exit pid={process.pid} code={code} hex=0x{code & 0xffffffff:08X} elapsed={time.monotonic()-started:.1f}s")
+
+
 def kill_process_tree(p):
+    if p.poll() is not None:
+        return
+    if hasattr(p, "launch_log"):
+        lifecycle(p.launch_log, f"Stop requested for pid={p.pid}")
     try:
         if sys.platform == "win32":
             subprocess.run(['taskkill', '/F', '/T', '/PID', str(p.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -100,13 +145,84 @@ def is_port_occupied(port):
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         return s.connect_ex(('127.0.0.1', port)) == 0
 
+
+def find_processes_on_port(port):
+    """Return details for every process currently listening on the given port."""
+    found = []
+    for proc in psutil.process_iter(['pid', 'name', 'cmdline', 'create_time']):
+        try:
+            conns = proc.net_connections(kind='inet')
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            continue
+        listening = False
+        for conn in conns:
+            if conn.status == psutil.CONN_LISTEN and conn.laddr and conn.laddr[1] == port:
+                listening = True
+                break
+        if not listening:
+            continue
+        info = proc.info
+        username = None
+        try:
+            username = proc.username()
+        except Exception:
+            username = None
+        create_time = info.get('create_time')
+        found.append({
+            'pid': info.get('pid'),
+            'name': info.get('name') or 'unknown',
+            'cmdline': ' '.join(info.get('cmdline') or []),
+            'username': username,
+            'create_time': datetime.fromtimestamp(create_time).strftime('%Y-%m-%d %H:%M:%S') if create_time else '',
+        })
+    return found
+
+
+def terminate_process_by_pid(pid):
+    """Terminate a process (and its tree) by PID. Return (success, message)."""
+    try:
+        proc = psutil.Process(pid)
+    except psutil.NoSuchProcess:
+        return True, "process no longer exists"
+    except Exception as exc:
+        return False, str(exc)
+    try:
+        if sys.platform == "win32":
+            res = subprocess.run(
+                ['taskkill', '/F', '/T', '/PID', str(pid)],
+                capture_output=True, text=True,
+            )
+            detail = (res.stdout or '').strip() or (res.stderr or '').strip()
+            if res.returncode == 0:
+                return True, detail or "terminated"
+            return False, detail or f"taskkill exited with code {res.returncode}"
+        try:
+            proc.terminate()
+            proc.wait(timeout=5)
+        except psutil.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5)
+        except psutil.NoSuchProcess:
+            pass
+        return True, "terminated"
+    except Exception as exc:
+        return False, str(exc)
+
 def stream_process_logs(pipe, log_file_path):
     """Keep installer messages and URLs for diagnostics only."""
-    with pipe, open(log_file_path, "a", encoding="utf-8") as log:
-        for line in pipe:
-            logger.info("[BioGAIP] %s", line.strip())
-            log.write(line)
-            log.flush()
+    with pipe:
+        try:
+            with open(log_file_path, "a", encoding="utf-8") as log:
+                for line in pipe:
+                    line = re.sub(r"(https?://)[^/\s]+@", r"\1[redacted]@", line)
+                    line = re.sub(r"(?i)([?&](?:token|key|signature)=)[^&\s]+", r"\1[redacted]", line)
+                    line = re.sub(r"(?i)(\b(?:api[_ -]?key|password|authorization|x-api-key)\b['\"]?\s*[:=]\s*).*", r"\1[redacted]", line)
+                    log.write(line)
+                    log.flush()
+        except OSError:
+            # Even a full disk must not block or close the child's output pipe.
+            for _ in pipe:
+                pass
 
 
 def wait_for_startup(process, port, timeout):
@@ -118,6 +234,15 @@ def wait_for_startup(process, port, timeout):
             return None
         time.sleep(0.5)
     return f"Streamlit did not become ready on port {port} within {timeout} seconds."
+
+
+def _auto_open_browser(url):
+    """Open the freshly launched BioAG app in the user's default browser."""
+    try:
+        if not webbrowser.open(url, new=2):
+            logger.warning(f"webbrowser.open returned False for {url}")
+    except Exception as exc:
+        logger.warning(f"Failed to auto-open browser for {url}: {exc}")
 
 
 def main():
@@ -192,8 +317,10 @@ def main():
         with st.expander("Advanced Options", expanded=True):
             force_mode = st.checkbox("Force Mode (allow multiple instances)", value=st.session_state.get('force_mode', False))
             allow_network = st.checkbox("Allow Connections from the Local Network", value=st.session_state.get('allow_network_visit', False))
+            auto_open = st.checkbox("Auto-open browser after launch", value=st.session_state.get('auto_open_browser', True))
             st.session_state.force_mode = force_mode
             st.session_state.allow_network_visit = allow_network
+            st.session_state.auto_open_browser = auto_open
 
         if st.button("Next ➡️"):
             st.session_state.step = 2
@@ -399,8 +526,27 @@ def main():
         launch_pending = st.session_state.get('launch_pending', False)
 
         if is_running:
-            st.success(f"✅ The environment is currently running on port {port}!")
-            st.markdown(f"**Application URL:** {st.session_state.biogaip_url}")
+            bioag_url = st.session_state.biogaip_url or f"http://127.0.0.1:{port}"
+
+            lan_url = ""
+            if st.session_state.get('allow_network_visit', False):
+                try:
+                    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as _s:
+                        _s.connect(("8.8.8.8", 80))
+                        lan_ip = _s.getsockname()[0]
+                    if lan_ip:
+                        lan_url = f"http://{lan_ip}:{port}"
+                except Exception:
+                    lan_url = ""
+
+            st.success(f"BioAG is running at {bioag_url}")
+            if lan_url:
+                st.caption(f"Also reachable on your local network: {lan_url}")
+            st.link_button("Open BioAG", bioag_url)
+            st.info(
+                "First launch may show a blank page for up to a minute while "
+                "BioAG loads in the background. If it does, just wait and refresh (F5)."
+            )
         elif has_failed and not launch_pending:
             reason = st.session_state.get('biogaip_startup_error')
             if not reason and process is not None:
@@ -408,8 +554,47 @@ def main():
             log_path = st.session_state.get('biogaip_log_file')
             st.error(f"❌ BioGAIP startup failed: {reason} Log file: `{log_path}`")
 
+        # Port conflict: show the offending process and offer to terminate it.
+        port_conflict = st.session_state.get('port_conflict')
+        if port_conflict and not launch_pending and not is_running:
+            st.warning(f"Port {port} is already in use by another process.")
+            for p in port_conflict:
+                cmd = p.get('cmdline') or ''
+                if len(cmd) > 160:
+                    cmd = cmd[:160] + '…'
+                detail = f"**PID {p['pid']}** · `{p['name']}`"
+                if p.get('username'):
+                    detail += f" · user `{p['username']}`"
+                if p.get('create_time'):
+                    detail += f" · started {p['create_time']}"
+                st.markdown(detail)
+                if cmd:
+                    st.caption(f"Command: {cmd}")
+            col_term, col_cancel = st.columns(2)
+            if col_term.button("🛑 Terminate process", type="primary", use_container_width=True):
+                outcome = []
+                for p in port_conflict:
+                    ok, msg = terminate_process_by_pid(p['pid'])
+                    outcome.append({'pid': p['pid'], 'name': p['name'], 'success': ok, 'message': msg})
+                st.session_state.terminate_outcome = outcome
+                st.session_state.port_conflict = None
+                st.rerun()
+            if col_cancel.button("Cancel", use_container_width=True):
+                st.session_state.port_conflict = None
+                st.rerun()
+
+        # Show the result of a previous terminate action.
+        terminate_outcome = st.session_state.get('terminate_outcome')
+        if terminate_outcome:
+            for o in terminate_outcome:
+                if o['success']:
+                    st.success(f"✅ Terminated PID {o['pid']} ({o['name']}).")
+                else:
+                    st.error(f"❌ Failed to terminate PID {o['pid']} ({o['name']}): {o['message']}")
+
         log_file = st.session_state.get('biogaip_log_file')
         if log_file and os.path.exists(log_file):
+            st.caption(f"Runtime log: {log_file}")
             with st.expander("📝 Runtime Logs", expanded=True):
                 col_l1, col_l2 = st.columns([1, 4])
                 if col_l1.button("🔄 Refresh Logs", use_container_width=True):
@@ -448,6 +633,7 @@ def main():
         )
 
         if launch_pending:
+            st.session_state.pop('terminate_outcome', None)
             try:
                 with st.spinner("Starting BioGAIP. Waiting for its startup result..."):
                     logger.info(f"Preparing to run BioGAIP on port {port}...")
@@ -456,9 +642,10 @@ def main():
                             st.warning(f"Port {port} is occupied, but Force Mode is enabled. Execution will proceed.")
                             logger.warning(f"Port {port} occupied, proceeding due to Force Mode.")
                         else:
-                            st.error(f"Port {port} is already occupied. Stop the existing process or enable Force Mode in Step 1.")
-                            logger.error(f"Execution aborted: Port {port} is occupied.")
-                            st.stop()
+                            st.session_state.port_conflict = find_processes_on_port(port)
+                            logger.warning(f"Port {port} occupied; prompting user to terminate the conflicting process.")
+                            st.session_state.launch_pending = False
+                            st.rerun()
 
                     env = copy.deepcopy(os.environ)
                     
@@ -490,7 +677,12 @@ def main():
                     else:
                         env["STREAMLIT_SERVER_ADDRESS"] = "127.0.0.1"
 
-                    log_file_path = os.path.join(os.getcwd(), f"biogaip_run_{st.session_state.random_key}.log")
+                    log_file_path = runtime_log_path()
+                    env["PYTHONFAULTHANDLER"] = "1"
+                    env["PYTHONUNBUFFERED"] = "1"
+                    env["PYTHONIOENCODING"] = "utf-8"
+                    if sys.platform == "win32":
+                        env["STREAMLIT_SERVER_FILE_WATCHER_TYPE"] = "none"
                     st.session_state.biogaip_log_file = log_file_path
                     st.session_state.biogaip_url = None
                     st.session_state.biogaip_startup_error = None
@@ -500,33 +692,15 @@ def main():
                             lf.write("="*60 + "\n")
                             lf.write("🚀 BioGAIP Process Starting...\n")
                             lf.write("="*60 + "\n")
-                            lf.write(f"▶ COMMAND:\n  {' '.join(command)}\n\n")
-                            lf.write("▶ INJECTED ENVIRONMENT VARIABLES:\n")
-                            
-                            env_keys_to_print = [
-                                "http_proxy", "https_proxy", "APP_USER", "CONDA_META_DATABASE", 
-                                "WORKFLOW_DATABASE", "USER_EXT_DATABASE", "WORK_DIR", 
-                                "BIOAG_PORT", "BIOGEN_BYPASSMODE", "SYSTEM_CONFIG_YAML_PATH", 
-                                "PERSIST_DIR", "STREAMLIT_SERVER_ADDRESS"
-                            ]
-                            for k in env_keys_to_print:
-                                if k in env:
-                                    val = env[k]
-                                    if k == "APP_USER" and ":" in val:
-                                        val = val.split(':')[0] + ":******"
-                                    lf.write(f"  {k} = {val}\n")
-                            lf.write("="*60 + "\n\n")
-                    except Exception as e:
-                        logger.error(f"Failed to write initial log headers: {e}")
+                            lf.write(f"Launcher pid={os.getpid()} python={sys.version.split()[0]} port={port}\n")
+                            lf.write(f"Proxy configured={bool(params['proxy'])} network={st.session_state.allow_network_visit}\n")
 
-                    try:
-                        logger.info(f"Launching subprocess: {' '.join(command)}")
-                        
                         popen_kwargs = {
                             "env": env,
                             "stdout": subprocess.PIPE,
                             "stderr": subprocess.STDOUT,
                             "text": True,
+                            "encoding": "utf-8",
                             "errors": "replace",
                             "bufsize": 1
                         }
@@ -542,6 +716,8 @@ def main():
                         )
                         
                         st.session_state.bypass_process = process
+                        process.launch_log = log_file_path
+                        lifecycle(log_file_path, f"CLI start pid={process.pid}")
                         _ACTIVE_PROCESSES.add(process)
 
                         log_thread = threading.Thread(
@@ -550,6 +726,7 @@ def main():
                             daemon=True
                         )
                         log_thread.start()
+                        threading.Thread(target=monitor_process, args=(process, port, log_file_path), daemon=True).start()
 
                         startup_error = wait_for_startup(process, port, _STARTUP_TIMEOUT)
                         if startup_error:
@@ -559,8 +736,11 @@ def main():
                             log_thread.join(timeout=2)
                             logger.error(f"BioGAIP startup failed: {startup_error}; log file: {log_file_path}")
                         else:
+                            lifecycle(log_file_path, f"Ready on port={port}")
                             st.session_state.biogaip_url = f"http://127.0.0.1:{port}"
                             logger.info(f"BioGAIP launched with PID {process.pid} at {st.session_state.biogaip_url}")
+                            if st.session_state.get('auto_open_browser', True):
+                                _auto_open_browser(st.session_state.biogaip_url)
 
                     except Exception as e:
                         logger.exception("Exception occurred during process launch")
