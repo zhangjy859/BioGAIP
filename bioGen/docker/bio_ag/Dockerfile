@@ -167,7 +167,7 @@ RUN apt-get update && apt-get install -y \
 USER $MAMBA_USER
 
 ENV VERSION_OLD=1.3.0.10
-ENV VERSION=1.3.0.16
+ENV VERSION=1.3.0.17
 
 
 RUN micromamba run -n base pip install paramiko #&& 

@@ -7,6 +7,12 @@ from paramiko.ssh_exception import SSHException, NoValidConnectionsError
 
 build_docker_from_source = os.getenv("BIOGEN_BUILD_DOCKER_FROM_SOURCE", "0") == "1"
 
+if __package__:
+    from .image_config import pull_worker, worker_config
+else:
+    from image_config import pull_worker, worker_config
+
+
 def main():
     parser = argparse.ArgumentParser(description="Setup bioGen API server on remote host.")
     parser.add_argument("server_ip", help="Server IP address")
@@ -106,12 +112,10 @@ def main():
 
         if not build_docker_from_source:
             try:
-                exec_command(ssh, "docker pull 10.157.66.19:5000/bioworker:latest")
-                ## tag it
-                exec_command(ssh, "docker tag 10.157.66.19:5000/bioworker:latest bioworker:latest")
-                print("%70%", "Pulled docker image from internal registry.")
-            except:
-                print("Failed to pull docker image from internal registry, will build from source.")
+                pull_worker(exec_command, ssh, worker_config())
+                print("%70%", "Pulled Docker image from the configured registry.")
+            except (Exception, SystemExit):
+                print("Failed to pull the configured Docker image.")
 
         # Check port 38000
         if is_port_occupied(ssh, 38000):

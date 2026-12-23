@@ -358,7 +358,6 @@ def build_image_if_needed(docker_prefix, output_queue=None):
             if not build_docker_from_source:
                 try:
                     log_info(f"Image {CONTAINER_IMAGE} not found or wrong version. Pulling from registry...")
-                    #run_cmd_with_output(docker_prefix + ["pull", f"10.157.66.19:5000/{CONTAINER_IMAGE}"], output_queue)
                     run_cmd_with_output(docker_prefix + ["pull", f"{bioag_tag}"], output_queue, timeout=900)
                     run_cmd_with_output(docker_prefix + ["tag", f"{bioag_tag}", CONTAINER_IMAGE], output_queue, timeout=100)
                     log_success(f"Image {CONTAINER_IMAGE} pulled and tagged successfully.")

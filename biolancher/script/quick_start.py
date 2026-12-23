@@ -48,9 +48,12 @@ def build_image_if_needed(engine):
         if not image_id:
             if not build_docker_from_source:
                 try:
-                    print(f"Image {CONTAINER_IMAGE} not found. Pulling from Docker Hub...")
-                    subprocess.check_call(["docker", "pull", f"10.157.66.19:5000/{CONTAINER_IMAGE}"])
-                    subprocess.check_call(["docker", "tag", f"10.157.66.19:5000/{CONTAINER_IMAGE}", CONTAINER_IMAGE])
+                    from pathlib import Path
+                    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bioGen" / "ulits"))
+                    from image_config import image_config, image_tag
+                    tag = image_tag(image_config()["BioAG"])
+                    subprocess.check_call(["docker", "pull", tag])
+                    subprocess.check_call(["docker", "tag", tag, CONTAINER_IMAGE])
                     print(f"Image {CONTAINER_IMAGE} pulled successfully.")
                     return
                 except:

@@ -1,90 +1,23 @@
 import argparse
 import os
+import shlex
 import sys
 import time
 import hashlib
-import base64
-import json
-import urllib
-from urllib.request import urlopen
-from urllib.error import URLError
-import ssl
-import certifi
-import platform
 import paramiko
 from paramiko.ssh_exception import SSHException, NoValidConnectionsError
 
+
 build_docker_from_source = os.getenv("BIOGEN_BUILD_DOCKER_FROM_SOURCE", "1") == "1"
-TARGET_BIOAGVARSION = "1.3.0.10"
-CONFIG_JSON = "https://dataweb.biogaip.top/server_aws.config?expires=10414438925&token=42e159c5957d860b45685afb9eedd87d778a403dbd417c228b0624b3b9981249"
-ENCRYPTION_KEY = 'xD7WU2JVDrQal9'
 
-def _xor_decrypt(b64_str: str, key: str) -> str:
-    if not key:
-        raise ValueError("decrypt_key cannot be empty")
-    encrypted = base64.b64decode(b64_str)
-    key_bytes = key.encode("utf-8")
-    decrypted = bytes(b ^ key_bytes[i % len(key_bytes)] for i, b in enumerate(encrypted))
-    return decrypted.decode("utf-8")
+if __package__:
+    from .image_config import pull_worker, worker_config
+else:
+    from image_config import pull_worker, worker_config
 
-def parse_bio_config(json_source: str, total_version: str, decrypt_key: str, max_size: int = 2_097_152) -> dict:
-    if json_source.startswith(("https://")):
-        try:
-            ssl_context = ssl.create_default_context(cafile=certifi.where())
-            req = urllib.request.Request(
-                json_source, 
-                headers={
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-                }
-            )
-            with urlopen(req, timeout=15, context=ssl_context) as resp:
-                # Prevent oversized responses
-                content_length = resp.headers.get("content-length")
-                if content_length and int(content_length) > max_size:
-                    raise ValueError("JSON response too large")
-                raw = resp.read(max_size + 1)
-                if len(raw) > max_size:
-                    raise ValueError("JSON response too large")
-                config = json.loads(raw.decode("utf-8"))
-        except URLError as e:
-            raise ValueError(f"Failed to fetch URL: {e}") from e
-    else:
-        if not os.path.isfile(json_source):
-            raise FileNotFoundError(f"JSON file not found: {json_source}")
-        file_size = os.path.getsize(json_source)
-        if file_size > max_size:
-            raise ValueError("JSON file too large")
-        with open(json_source, "r", encoding="utf-8") as f:
-            config = json.load(f)
+worker = worker_config()
+bioworker_url = worker["update_url"]
 
-    if total_version not in config:
-        raise ValueError(f"Total version '{total_version}' not found")
-    ver = config[total_version]
-
-    ag = ver["BioAG"]
-    bioag = {
-        "version": ag["version"],
-        "update_url": _xor_decrypt(ag["update_url"], decrypt_key),
-        "update_url2": _xor_decrypt(ag["update_url2"], decrypt_key),
-        "tag": _xor_decrypt(ag["tag"], decrypt_key),
-    }
-
-    bw = ver["BioWorker"]
-    bioworker = {
-        "version": bw["version"],
-        "update_url": _xor_decrypt(bw["update_url"], decrypt_key),
-        "update_url2": _xor_decrypt(bw["update_url2"], decrypt_key),
-        "tag": _xor_decrypt(bw["tag"], decrypt_key),
-    }
-
-    return {"BioAG": bioag, "BioWorker": bioworker}
-
-try:
-    bioagworker_config = parse_bio_config(CONFIG_JSON, TARGET_BIOAGVARSION, ENCRYPTION_KEY, 2048)
-    bioworker_url = bioagworker_config['BioWorker']['update_url']
-except Exception as e:
-    sys.stderr.write(f"Error parsing config: {e}\n")
-    bioworker_url = "https://dataweb.biogaip.top/data/bioworker_latest.tar.gz?expires=2647159118&token=4db324c25c9dd682ffe8721ce61f2f1fc78893fcd9bca4d7863f9386d949998b"
 
 def main():
     parser = argparse.ArgumentParser(description="Setup bioGen API server on remote host.")
@@ -277,17 +210,13 @@ def main():
         print("%60%", "Cleaned existing Docker containers.")
         print("%60%", "Pull latest bioworker, that may take 5 to 10 minutes")
 
-        #if not build_docker_from_source or True:
-        build_docker_from_source = True
-        if True:
-            try:
-                exec_command(ssh, "docker pull 10.157.66.19:5000/bioworker:latest")
-                ## tag it
-                exec_command(ssh, "docker tag 10.157.66.19:5000/bioworker:latest bioworker:latest")
-                print("%70%", "Pulled docker image from internal registry.")
-                build_docker_from_source = False
-            except:
-                print("Failed to pull docker image from internal registry, will build from source.")
+        try:
+            pull_worker(exec_command, ssh, worker)
+            print("%70%", "Pulled Docker image from the configured registry.")
+            build_docker_from_source = False
+        except (Exception, SystemExit):
+            print("Registry pull failed. Using the backup image.")
+            build_docker_from_source = True
 
         # Check port 38000
         if is_port_occupied(ssh, args.bioworker_port):
@@ -299,7 +228,7 @@ def main():
             print("Building Docker image on remote server...")
             print("%70%", "Download from backup server.")
             #exec_command(ssh, "mkdir -p ~/bioGen/bioWorker && cd ~/bioGen/bioWorker && docker build -t bioworker:latest .")
-            exec_command(ssh, "mkdir -p ~/bioGen/bioWorker && wget -O ~/bioGen/bioWorker/bioworker_latest.tar.gz " + " -q " + f'"{bioworker_url}"')
+            exec_command(ssh, "mkdir -p ~/bioGen/bioWorker && wget -O ~/bioGen/bioWorker/bioworker_latest.tar.gz " + " -q " + shlex.quote(bioworker_url))
             exec_command(ssh, "docker load -i ~/bioGen/bioWorker/bioworker_latest.tar.gz")
             try:
                 exec_command(ssh, "rm ~/bioGen/bioWorker/bioworker_latest.tar.gz")
