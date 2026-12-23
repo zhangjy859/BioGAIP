@@ -95,12 +95,14 @@ def main():
         sleep(3)
         target = os.path.join(base_dir, "web", "app_chainlit1.py")
         subprocess.run(["chainlit", "run", target, "--port", args.port])
-    elif args.command == "streamlit":
+    elif args.command in ("streamlit", None):
         target = os.path.join(base_dir, "web_v2", "app3.py")
-        subprocess.run([sys.executable, "-m", "streamlit", "run", target, "--server.port", args.port])
-    elif args.command is None:
-        target = os.path.join(base_dir, "web_v2", "app3.py")
-        subprocess.run([sys.executable, "-m", "streamlit", "run", target, "--server.port", args.port])
+        child = subprocess.Popen([sys.executable, "-m", "streamlit", "run", target, "--server.port", args.port])
+        print(f"[BioAG] Streamlit started pid={child.pid} port={args.port}", flush=True)
+        code = child.wait()
+        print(f"[BioAG] Streamlit exited pid={child.pid} code={code} hex=0x{code & 0xffffffff:08X}", flush=True)
+        if code:
+            raise SystemExit(code if code <= 0x7fffffff else code - 0x100000000)
     else:
         sys.exit(0)
 

@@ -84,7 +84,12 @@ def process_task(user_message, log_file, team, stop_team, force_stop, team_statu
                 try:
                     if sys.platform != 'win32' and os.getppid() != parent_pid:
                         os._exit(0)
-                    os.kill(parent_pid, 0)
+                    if sys.platform == "win32":
+                        import psutil
+                        if not psutil.pid_exists(parent_pid):
+                            os._exit(0)
+                    else:
+                        os.kill(parent_pid, 0)
                 except OSError:
                     os._exit(0)
                 time.sleep(2)

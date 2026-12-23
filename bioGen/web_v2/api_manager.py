@@ -27,13 +27,14 @@ def shutdown_server(host=None, api_key=None):
     return response.json()
 
 
-def get_project_status(project_id, API_URL=None, API_KEY=None):
+def get_project_status(project_id, API_URL=None, API_KEY=None, timeout=None):
     if not project_id:
         return "No Project ID"
     try:
         response = requests.get(
             f"{API_URL}/status/project/{project_id}",
             headers={"x-api-key": API_KEY},
+            timeout=timeout,
         )
         if response.status_code == 200:
             data = response.json()
@@ -91,6 +92,7 @@ def check_api(
             return False
         return True
     except Exception as exc:
+        logger.warning(f"BioWorker validation failed: {type(exc).__name__}")
         st.error(f"API check failed: {exc}")
         raise
 

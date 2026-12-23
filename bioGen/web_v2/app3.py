@@ -93,12 +93,13 @@ st.markdown("""
   }
   @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
 
-  [data-testid="stBottom"] > div > div > div { display: flex !important; flex-direction: row !important; align-items: flex-end !important; justify-content: center !important; padding-bottom: 24px !important; }
-  [data-testid="stBottom"] > div > div > div > div:has([data-testid="stChatInput"]) { order: 1 !important; flex: 1 1 auto !important; width: 100% !important; margin: 0 !important; padding: 0 !important; }
+  [data-testid="stBottomBlockContainer"] > [data-testid="stVerticalBlock"] { display: flex !important; flex-direction: row !important; align-items: flex-end !important; justify-content: center !important; padding-bottom: 24px !important; }
+  [data-testid="stBottomBlockContainer"] > [data-testid="stVerticalBlock"] > div:has([data-testid="stChatInput"]) { order: 1 !important; flex: 1 1 auto !important; width: 100% !important; margin: 0 !important; padding: 0 !important; }
   [data-testid="stChatInput"] { width: 100% !important; margin: 0 !important; padding: 0 !important; border-radius: 12px !important; border: 1px solid rgba(128, 128, 128, 0.25) !important; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05) !important; background-color: transparent !important; }
-  [data-testid="stChatInput"] > div, [data-testid="stChatInput"] div[data-baseweb="base-input"], [data-testid="stChatInput"] div[data-baseweb="input"], [data-testid="stChatInput"] div[data-baseweb="textarea"] { border-radius: 12px !important; background: transparent !important; border: none !important; box-shadow: none !important; margin: 0 !important; padding: 0 !important; }
-  [data-testid="stChatInputSubmitButton"] { position: absolute !important; right: 0.6rem !important; bottom: 0.6rem !important; }
-  [data-testid="stBottom"] > div > div > div > div:has(.st-key-chat_controls) { order: 2 !important; flex: 0 0 auto !important; width: auto !important; padding: 0 !important; margin: 0 0 4px 12px !important; }
+  [data-testid="stChatInput"] > div { border: none !important; background: transparent !important; box-shadow: none !important; border-radius: 12px !important; padding: 6px 12px !important; }
+  [data-testid="stChatInput"] div[data-baseweb="base-input"], [data-testid="stChatInput"] div[data-baseweb="input"], [data-testid="stChatInput"] div[data-baseweb="textarea"] { border-radius: 12px !important; background: transparent !important; border: none !important; box-shadow: none !important; margin: 0 !important; padding: 0 !important; }
+  [data-testid="stChatInputSubmitButton"] { flex-shrink: 0 !important; }
+  [data-testid="stBottomBlockContainer"] > [data-testid="stVerticalBlock"] > div:has(.st-key-chat_controls) { order: 2 !important; flex: 0 0 auto !important; width: auto !important; padding: 0 !important; margin: 0 0 0 12px !important; }
   .st-key-chat_controls { display: flex !important; align-items: flex-end !important; margin: 0 !important; padding: 0 !important; background: transparent !important; }
   .st-key-chat_controls [data-testid="stHorizontalBlock"] { gap: 12px !important; align-items: flex-end !important; margin: 0 !important; padding: 0 !important; }
   .st-key-chat_controls [data-testid="column"] { flex: 0 0 auto !important; width: auto !important; min-width: 0 !important; padding: 0 !important; margin: 0 !important; }
@@ -258,6 +259,10 @@ def check_team_pid_running(pid_file):
   if os.path.exists(pid_file):
     try:
       with open(pid_file, "r") as f: pid = int(f.read().strip())
+      if sys.platform == "win32":
+        # Windows tasks run in threads and may record this server's own PID.
+        import psutil
+        return pid > 0 and psutil.pid_exists(pid)
       os.kill(pid, 0)
       return True
     except Exception: return False
@@ -489,7 +494,7 @@ if not st.session_state.get('api_setup_done', False):
     api_key_input = st.text_input("Enter bioWorker API Key", value=os.environ.get('API_KEY', ''), type="password")
     with st.expander("Advanced Settings"): usrname_id_login = st.text_input("Project ID (optional)", value=st.session_state.get('project_id', ""))
     if st.button("Set API Credentials", type="primary"):
-      logger.info(f"Attempting to set API credentials: URL={api_url_input}, Key={'*' * len(api_key_input)}, ProjectID={usrname_id_login}")
+      logger.info("Starting manual BioWorker validation")
       if api_url_input and api_key_input:
         os.environ['API_URL'] = api_url_input
         os.environ['API_KEY'] = api_key_input
@@ -610,6 +615,7 @@ if not st.session_state.get('api_setup_done', False):
             os.environ["API_URL"] = f"http://{server_ip}:{worker_port}"
             os.environ["API_KEY"] = api_key
             try:
+              logger.info("SSH setup complete, validating BioWorker")
               validated = check_api(st.session_state, remote_tool_loaded, logger)
             except Exception:
               validated = False
@@ -628,6 +634,7 @@ if not st.session_state.get('api_setup_done', False):
   st.stop()
 
 if "setup_done" not in st.session_state:
+  logger.info("BioWorker validated, initializing workspace pid=%s", os.getpid())
   st.session_state.setup_done = True
   if 'input_counter' not in st.session_state: st.session_state.input_counter = 0
   if 'processing' not in st.session_state: st.session_state.processing = False
@@ -675,8 +682,11 @@ if os.environ.get('API_URL', '') != '' and os.environ.get('API_KEY', '') != '':
   st.sidebar.caption(f"**Project ID:** `{short_pid}`")
 
   def render_dashboard_content():
+    started = time.monotonic()
+    stats_state = "ok"
     try:
       stats_resp = requests.get(f"{os.environ.get('API_URL')}/stats", headers={"x-api-key": os.environ.get('API_KEY')}, params={"project_id": st.session_state.get('project_id', '')}, timeout=2)
+      stats_state = str(stats_resp.status_code)
       if stats_resp.status_code == 200:
         stats = stats_resp.json()
         sys_mem = stats.get('system', {}).get('mem_percent', 0)
@@ -684,11 +694,18 @@ if os.environ.get('API_URL', '') != '' and os.environ.get('API_KEY', '') != '':
         met1, met2 = st.columns(2)
         met1.metric(label="Server RAM", value=f"{sys_mem}%")
         met2.metric(label="Task CPU", value=f"{proj_cpu}%")
-    except Exception: pass
+    except Exception as exc:
+      stats_state = type(exc).__name__
 
-    project_status = get_project_status(st.session_state.get('project_id', ''), API_URL=os.environ.get('API_URL'), API_KEY=os.environ.get('API_KEY'))
+    project_status = get_project_status(st.session_state.get('project_id', ''), API_URL=os.environ.get('API_URL'), API_KEY=os.environ.get('API_KEY'), timeout=2)
+    state = (stats_state, isinstance(project_status, dict))
+    now = time.monotonic()
+    if state != st.session_state.get('_worker_health') or now - st.session_state.get('_worker_report', 0) >= 60:
+      logger.info(f"Dashboard pid={os.getpid()} stats={stats_state} status_ok={state[1]} duration={now-started:.2f}s")
+      st.session_state._worker_health = state
+      st.session_state._worker_report = now
     if isinstance(project_status, dict):
-      status = project_status.get('status', 'unknown')
+      status = str(project_status.get('status') or 'unknown')
       current_command = project_status.get('current_command', 'N/A')
       status_md = f"**Status:** {'🟢' if status == 'running' else '💤'} {status.capitalize()}\n\n"
       if status == 'running': status_md += f"**Current Command:**\n```bash\n{current_command}\n```"
