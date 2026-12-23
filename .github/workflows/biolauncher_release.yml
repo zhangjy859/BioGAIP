@@ -157,17 +157,32 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    # Publish whatever was built even when some matrix jobs fail.
+    if: always() && (startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch')
 
     steps:
-      - name: Download all Artifacts
+      - name: Download successful artifacts
         uses: actions/download-artifact@v8.0.2
+        continue-on-error: true
         with:
           pattern: app-*
           path: release-artifacts
           merge-multiple: true
 
+      - name: Check downloaded artifacts
+        id: artifacts
+        run: |
+          files=$(find release-artifacts -type f 2>/dev/null | sort)
+          if [ -z "$files" ]; then
+            echo "has_artifacts=false" >> "$GITHUB_OUTPUT"
+            echo "No artifacts were produced by the build jobs; skipping the release."
+          else
+            echo "has_artifacts=true" >> "$GITHUB_OUTPUT"
+            echo "$files"
+          fi
+
       - name: Create GitHub Release
+        if: steps.artifacts.outputs.has_artifacts == 'true'
         uses: softprops/action-gh-release@v3.1.0
         with:
           name: ${{ github.ref_name == 'main' && 'Dev Build' || format('Release {0}', github.ref_name) }}
