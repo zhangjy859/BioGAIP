@@ -20,6 +20,10 @@ onnx==1.18.0
 paramiko
 aiofiles
 chromadb==1.5.9
+# chromadb 1.5.9 requires tokenizers>=0.13.2 (unbounded); tokenizers 1.0.0 removed
+# enable_truncation/enable_padding, breaking chromadb's ONNX embedding function
+# (see chroma-core/chroma#8097). Pin to the last 0.x release.
+tokenizers==0.23.3
 playwright
 pymed
 azure-core
