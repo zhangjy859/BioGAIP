@@ -542,10 +542,11 @@ def main():
             st.success(f"BioAG is running at {bioag_url}")
             if lan_url:
                 st.caption(f"Also reachable on your local network: {lan_url}")
-            st.link_button("Open BioAG", bioag_url)
-            st.info(
-                "First launch may show a blank page for up to a minute while "
-                "BioAG loads in the background. If it does, just wait and refresh (F5)."
+            st.link_button("Open BioAG", bioag_url, type="primary")
+            st.warning(
+                "**First launch takes about 2 minutes.** BioAG is still loading in the "
+                "background, so the page may stay blank or keep spinning for a while. "
+                "**Please wait about 2 minutes, then refresh the page with F5.**"
             )
         elif has_failed and not launch_pending:
             reason = st.session_state.get('biogaip_startup_error')
