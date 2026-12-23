@@ -29,6 +29,70 @@ logger = logging.getLogger(EVENT_LOGGER_NAME)
 logger.addHandler(logging.StreamHandler())
 logger.setLevel(logging.ERROR)
 
+
+def _install_windows_asyncio_guard():
+    """Swallow the benign WinError 10054 that Windows' ProactorEventLoop logs
+    when a subprocess pipe is closed by the child while the loop is still
+    draining it ("远程主机强迫关闭了一个现有的连接"). It is logged as an
+    unhandled callback exception and, combined with repeated asyncio.run() calls,
+    can make the BioAG Streamlit process look like it crashed. Everything else
+    still goes through the loop's default handler."""
+    if os.name != "nt":
+        return
+    try:
+        _Current = asyncio.get_event_loop_policy()
+
+        def _guarded_handler(loop, context):
+            exc = context.get("exception")
+            if isinstance(exc, ConnectionResetError) and getattr(exc, "winerror", None) == 10054:
+                return
+            loop.default_exception_handler(context)
+
+        class _GuardedProactorPolicy(type(_Current)):
+            def new_event_loop(self):
+                loop = super().new_event_loop()
+                loop.set_exception_handler(_guarded_handler)
+                return loop
+
+        asyncio.set_event_loop_policy(_GuardedProactorPolicy())
+    except Exception:
+        # Never allow a diagnostic guard to break startup.
+        pass
+
+
+_install_windows_asyncio_guard()
+
+
+def _patch_openai_tools_strict():
+    """Strip the OpenAI-only `strict` field from function-call tool definitions.
+
+    autogen's OpenAI client serializes ``strict=False`` into every tool (it
+    originates from ``FunctionTool.schema``). Some OpenAI-compatible providers
+    (e.g. Qwen, DeepSeek) reject the unknown ``strict`` field with HTTP 400 even
+    when its value is ``false``. We drop only the explicit ``false`` value and
+    keep ``strict=True`` intact so providers that do support it are unaffected.
+    """
+    try:
+        import autogen_ext.models.openai._openai_client as _openai_client
+
+        _original_convert_tools = _openai_client.convert_tools
+
+        def _convert_tools_no_strict(tools):
+            converted = _original_convert_tools(tools)
+            for tool_param in converted:
+                function = tool_param.get("function")
+                if isinstance(function, dict) and function.get("strict") is False:
+                    function.pop("strict", None)
+            return converted
+
+        _openai_client.convert_tools = _convert_tools_no_strict
+    except Exception:
+        # Never allow a diagnostic patch to break startup.
+        pass
+
+
+_patch_openai_tools_strict()
+
 ## import memory system
 from bioGen.pubmed.article_rag import pubmed_search_to_rag
 from bioGen.config.load_config import *
@@ -242,6 +306,7 @@ import time
 import json
 
 _exec_states = {}
+_exec_states_lock = threading.Lock()
 
 #@cl.on_message
 async def execute_shell_command_via_api(command: str, project_id: str = None, work_dir: str = os.getenv('WORK_DIR'), flag: bool = True, api_url: str = os.environ.get('API_URL', ''), timeout: int = None, max_lines: int = int(os.environ.get('MAX_LINES', 10))):
@@ -339,10 +404,16 @@ async def execute_shell_command_via_api(command: str, project_id: str = None, wo
         # Set the new project_id in the environment variable
         os.environ["PROJECT_ID"] = project_id
 
-    if project_id not in _exec_states:
-        _exec_states[project_id] = {'count': 0, 'cond': asyncio.Condition()}
-    state = _exec_states[project_id]
-    state['count'] += 1
+    # NOTE: asyncio.Condition() is bound to the event loop that created it and
+    # breaks when the same project is executed again from a different loop (each
+    # asyncio.run() on Windows creates a fresh ProactorEventLoop). Use a
+    # thread-level condition instead; the body below is already synchronous
+    # (requests) apart from asyncio.sleep polling.
+    with _exec_states_lock:
+        if project_id not in _exec_states:
+            _exec_states[project_id] = {'count': 0, 'cond': threading.Condition()}
+        state = _exec_states[project_id]
+        state['count'] += 1
 
     try:
         ## preprocess for command
@@ -407,12 +478,12 @@ async def execute_shell_command_via_api(command: str, project_id: str = None, wo
 
             await asyncio.sleep(poll_interval)
     finally:
-        async with state['cond']:
+        with state['cond']:
             state['count'] -= 1
             if state['count'] == 0:
                 state['cond'].notify_all()
             else:
-                await state['cond'].wait()
+                state['cond'].wait()
         
 ## fix the libmamba Could not open lockfile error
 def rm_lockfiler_libmamba(input: str):
