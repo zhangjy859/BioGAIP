@@ -21,9 +21,9 @@
 <p align="center">
   <a href="https://notebook.biogaip.top/quickstart_v2.html"><strong>Quick Start →</strong></a>
   &nbsp;&nbsp;•&nbsp;&nbsp;
-  <a href="#✨-why-biogaip">Features</a>
+  <a href="#-why-biogaip">Features</a>
   &nbsp;&nbsp;•&nbsp;&nbsp;
-  <a href="#🎯-tested-analyses">Supported Analyses</a>
+  <a href="#-tested-analyses">Supported Analyses</a>
   &nbsp;&nbsp;•&nbsp;&nbsp;
   <a href="https://notebook.biogaip.top">Full Guidelines</a>
 </p>
@@ -51,15 +51,21 @@ Compared to existing solutions, BioGAIP stands out with several distinct advanta
 - **Secure & Flexible Architecture**: Built on a robust Client/Server (C/S) architecture utilizing `BioWorker` as the server. By leveraging containerization and sandboxing (highly experimental), it delivers exceptional scalability while keeping your sensitive data completely secure.
 - **Ultimate Customizability**: Designed with power users in mind. Through a unified configuration file, you can deeply tailor the platform—fine-tuning everything from RAG pipelines and multi-agent teams to hallucination mitigation strategies.
 
-**### Important notice**
+## 📢 Notices
+
+### ✅ Easy Mode crash on Windows: fixed
+
+Some Windows users reported that Easy Mode closed or crashed right after launch. The cause was an incompatible `tokenizers` 1.0.0 release pulled in by ChromaDB (its `Tokenizer` no longer provides `enable_truncation`), combined with an unhandled Windows asyncio pipe error. The latest build pins `tokenizers==0.23.3` and guards the asyncio shutdown noise, so Easy Mode now starts reliably on Windows. Please download the latest package from the [Releases](https://github.com/zhangjy859/BioGAIP/releases) page. If you still see this problem, remove the old extracted folder and extract the new package fresh before launching.
+
+### 🚧 Session interaction UI redesign (planned for v2.0)
+
+We are currently refactoring the session interaction UI to make it cleaner, more polished and easier to use. These improvements are planned for the **v2.0** release. The current interface remains fully functional in the meantime, and we will keep shipping fixes to existing versions.
+
+### 📦 Older versions (≤ 1.4.0)
 
 We have updated the software to version 1.4.0 to fix several critical issues present in version 1.3.6. These issues prevented some users from correctly launching and configuring BioGAIP. Due to differences between our development environment and user environments, we were unable to detect these anomalies during testing of version 1.3.6.
 
-Please Download 1.4.6 package from release
-
-**### Easy Mode crash on Windows: fixed**
-
-Some Windows users reported that Easy Mode closed or crashed right after launch. The cause was an incompatible `tokenizers` 1.0.0 release pulled in by ChromaDB (its `Tokenizer` no longer provides `enable_truncation`), combined with an unhandled Windows asyncio pipe error. The latest build pins `tokenizers==0.23.3` and guards the asyncio shutdown noise, so Easy Mode now starts reliably on Windows. Please download the latest package from the [Releases](https://github.com/zhangjy859/BioGAIP/releases) page. If you still see this problem, remove the old extracted folder and extract the new package fresh before launching.
+Please download the 1.4.6 package from the releases page.
 
 ## 📸 Demo Video of End-to-end Graphic Deploy
 
@@ -71,7 +77,7 @@ Some Windows users reported that Easy Mode closed or crashed right after launch.
 
 ### Real-World Example (Reanalysis GEO data)
     You are an expert bioinformatician tasked with processing RNA-seq sequencing data from the dataset GSE281525. The data is stored in the directory <input directory>, which includes RNA-seq data for non-metastatic tumor samples (in the subdirectory Never-met_rna_seq) and metastatic tumor samples (in the subdirectory Met_rna_seq). 
-    The human reference genome hg38 and its corresponding GTF annotation file are available in <reference genome direcrory>.
+    The human reference genome hg38 and its corresponding GTF annotation file are available in <reference genome directory>.
     Perform the following pipeline steps on the data:
     
     1. Conduct quality control (QC) using appropriate tools such as FastQC or MultiQC.
@@ -147,10 +153,10 @@ We strongly suggest users watch Videos 1 and 2 in the supplementary materials of
 
 ## 🎯 Tested Analyses
 
-- **Bulk RNA-seq** (QC, Aligement, DE, pathway, volcano plots)  
-- **ATAC-seq / ChIP-seq** (QC, Aligement,peak calling)  
+- **Bulk RNA-seq** (QC, Alignment, DE, pathway, volcano plots)  
+- **ATAC-seq / ChIP-seq** (QC, Alignment, peak calling)  
 - **scRNA-seq** (QC, Seurat/CellRanger, clustering, markers)  
-- **WGS** (QC, Aligement, variant calling)
+- **WGS** (QC, Alignment, variant calling)
 - **Custom pipelines** — just describe them!
 
 All tools (STAR, DESeq2, CellRanger, MACS2, etc.) are auto-installed in isolated conda environments.
@@ -189,7 +195,7 @@ We welcome:
 
 ---
 
-# 🌟 Milestones
+## 🌟 Milestones
 
 We are building the future of AI-driven bioinformatics — one milestone at a time.  
 Here’s our transparent roadmap:
@@ -197,6 +203,7 @@ Here’s our transparent roadmap:
 | Milestone               | Target Date | Status     | Key Achievements & Goals  |
 | ----------------------- | ----------- | ---------- | ------------------------- |
 | **v1.31 — Public Beta** | March 2026  | ✅ Released | First public beta release |
+| **v2.0 — Session interaction UI redesign** | TBD | 🚧 In progress | Refactored session UI: cleaner, more polished and easier to use |
 | **Optimized user-defined tools support** | - | ⏳ Planned | - |
 | **Optimized Logger System** | - | ⏳ Planned | - |
 | **Universal MCP Support for BioWorker** | - | ⏳ Planned | - |
@@ -206,15 +213,14 @@ Star ⭐ the repo and open an [issue](https://github.com/zhangjy859/BioGAIP/issu
 
 ---
 
-
-
-## 😲Known Limitation
+## 😲 Known Limitations
 
 - Windows: If without containerization, RAG is unavailable due to tqdm output issues.
 
 - Windows: If without containerization, Outputs from certain LLMs may fail to be correctly parsed by the frontend. This does not affect the task execution itself, but impacts the user interaction experience.
 
-  
+
+---
 
 ## 📨 Contact
 
