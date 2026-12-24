@@ -57,6 +57,10 @@ We have updated the software to version 1.4.0 to fix several critical issues pre
 
 Please Download 1.4.6 package from release
 
+**### Easy Mode crash on Windows: fixed**
+
+Some Windows users reported that Easy Mode closed or crashed right after launch. The cause was an incompatible `tokenizers` 1.0.0 release pulled in by ChromaDB (its `Tokenizer` no longer provides `enable_truncation`), combined with an unhandled Windows asyncio pipe error. The latest build pins `tokenizers==0.23.3` and guards the asyncio shutdown noise, so Easy Mode now starts reliably on Windows. Please download the latest package from the [Releases](https://github.com/zhangjy859/BioGAIP/releases) page. If you still see this problem, remove the old extracted folder and extract the new package fresh before launching.
+
 ## 📸 Demo Video of End-to-end Graphic Deploy
 
 <video controls style="width: 100%; max-width: 100%; display: block; margin: 1rem auto;">
