@@ -55,7 +55,7 @@ Compared to existing solutions, BioGAIP stands out with several distinct advanta
 
 ### ✅ Easy Mode is now stable and ready for most scenarios
 
-Easy Mode is now basically stable and can be used in most scenarios. **Easy Mode completely removes BioAG's Docker dependency**: BioAG runs directly in the bundled portable runtime, so no Docker installation or container setup is needed on your local Windows computer. Compared with Advanced Mode, it has lower configuration requirements and a much simpler setup flow, so most users can get BioAG running in just a few steps.
+Easy Mode is now basically stable and can be used in most scenarios. **Easy Mode completely removes BioAG's Docker dependency**: BioAG runs directly in the bundled portable runtime, so no Docker installation or container setup is needed on your local Windows computer for BioAG. Compared with Advanced Mode, it has lower configuration requirements and a much simpler setup flow, so most users can get BioAG running in just a few steps.
 
 The earlier Easy Mode crash on Windows is also fixed: it was caused by an incompatible `tokenizers` 1.0.0 release pulled in by ChromaDB (its `Tokenizer` no longer provides `enable_truncation`), combined with an unhandled Windows asyncio pipe error. The latest build pins `tokenizers==0.23.3` and guards the asyncio shutdown noise, so Easy Mode now starts reliably on Windows. Please download the latest package from the [Releases](https://github.com/zhangjy859/BioGAIP/releases) page. If you still see this problem, remove the old extracted folder and extract the new package fresh before launching.
 
