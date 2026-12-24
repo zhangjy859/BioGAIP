@@ -53,9 +53,13 @@ Compared to existing solutions, BioGAIP stands out with several distinct advanta
 
 ## 📢 Notices
 
-### ✅ Easy Mode crash on Windows: fixed
+### ✅ Easy Mode is now stable and ready for most scenarios
 
-Some Windows users reported that Easy Mode closed or crashed right after launch. The cause was an incompatible `tokenizers` 1.0.0 release pulled in by ChromaDB (its `Tokenizer` no longer provides `enable_truncation`), combined with an unhandled Windows asyncio pipe error. The latest build pins `tokenizers==0.23.3` and guards the asyncio shutdown noise, so Easy Mode now starts reliably on Windows. Please download the latest package from the [Releases](https://github.com/zhangjy859/BioGAIP/releases) page. If you still see this problem, remove the old extracted folder and extract the new package fresh before launching.
+Easy Mode is now basically stable and can be used in most scenarios. It has lower configuration requirements and a much simpler setup flow than Advanced Mode, so most users can get BioAG running in just a few steps without preparing containers or configuration files by hand.
+
+The earlier Easy Mode crash on Windows is also fixed: it was caused by an incompatible `tokenizers` 1.0.0 release pulled in by ChromaDB (its `Tokenizer` no longer provides `enable_truncation`), combined with an unhandled Windows asyncio pipe error. The latest build pins `tokenizers==0.23.3` and guards the asyncio shutdown noise, so Easy Mode now starts reliably on Windows. Please download the latest package from the [Releases](https://github.com/zhangjy859/BioGAIP/releases) page. If you still see this problem, remove the old extracted folder and extract the new package fresh before launching.
+
+In **v2.0**, we plan to migrate the customisation features of Advanced Mode into Easy Mode, so Easy Mode can cover advanced workflows as well.
 
 ### 🚧 Session interaction UI redesign (planned for v2.0)
 
@@ -204,6 +208,7 @@ Here’s our transparent roadmap:
 | ----------------------- | ----------- | ---------- | ------------------------- |
 | **v1.31 — Public Beta** | March 2026  | ✅ Released | First public beta release |
 | **v2.0 — Session interaction UI redesign** | TBD | 🚧 In progress | Refactored session UI: cleaner, more polished and easier to use |
+| **v2.0 — Advanced customisation in Easy Mode** | TBD | 🚧 In progress | Migrate Advanced Mode custom features into the simpler Easy Mode |
 | **Optimized user-defined tools support** | - | ⏳ Planned | - |
 | **Optimized Logger System** | - | ⏳ Planned | - |
 | **Universal MCP Support for BioWorker** | - | ⏳ Planned | - |
