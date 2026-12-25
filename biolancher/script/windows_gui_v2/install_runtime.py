@@ -144,12 +144,13 @@ def trim_runtime(python_exe: Path) -> int:
     Safe to run for both ``full`` and ``mini`` flavours: keeps ``pip``,
     ``testing/`` subpackages, and all runtime code/data intact while stripping
     source maps, bytecode caches, typing stubs, bundled test suites, C headers,
-    Tcl/Tk, and Jupyter assets.
+    and Jupyter assets. Keeps ``tcl/`` so the ``session_explorer`` CLI entrypoint
+    (tkinter) continues to work from the bundled Python.
     """
     py_root = python_exe.parent.parent if python_exe.parent.name == "bin" else python_exe.parent
     freed = 0
 
-    for rel in ("share/jupyter", "tcl", "include", "libs"):
+    for rel in ("share/jupyter", "include", "libs"):
         freed += _remove_path(py_root / rel)
 
     site_packages_dirs = list(py_root.glob("Lib/site-packages")) + list(
