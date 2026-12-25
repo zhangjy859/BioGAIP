@@ -27,6 +27,7 @@ directly instead of the mirror pinned in ``requirements.txt``.
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -112,6 +113,68 @@ def install_full(python, pip, index, requirements, package, fallback_mini):
     return 0 if check_imports(python, _FULL_IMPORTS) else 1
 
 
+def _remove_path(path: Path) -> int:
+    """Remove a file or directory and return approximate bytes freed."""
+    freed = 0
+    if not path.exists() and not path.is_symlink():
+        return 0
+    if path.is_dir() and not path.is_symlink():
+        for entry in path.rglob("*"):
+            try:
+                if entry.is_file() or entry.is_symlink():
+                    freed += entry.stat().st_size
+            except OSError:
+                pass
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        try:
+            freed = path.stat().st_size
+        except OSError:
+            pass
+        try:
+            path.unlink()
+        except OSError:
+            pass
+    return freed
+
+
+def trim_runtime(python_exe: Path) -> int:
+    """Remove non-runtime files from the bundled portable Python to shrink releases.
+
+    Safe to run for both ``full`` and ``mini`` flavours: keeps ``pip``,
+    ``testing/`` subpackages, and all runtime code/data intact while stripping
+    source maps, bytecode caches, typing stubs, bundled test suites, C headers,
+    Tcl/Tk, and Jupyter assets.
+    """
+    py_root = python_exe.parent.parent if python_exe.parent.name == "bin" else python_exe.parent
+    freed = 0
+
+    for rel in ("share/jupyter", "tcl", "include", "libs"):
+        freed += _remove_path(py_root / rel)
+
+    site_packages_dirs = list(py_root.glob("Lib/site-packages")) + list(
+        py_root.glob("lib/python*/site-packages")
+    )
+    for sp in site_packages_dirs:
+        if not sp.is_dir():
+            continue
+        for root, dirs, files in os.walk(sp, topdown=True):
+            root_path = Path(root)
+            keep_dirs = []
+            for d in dirs:
+                if d in ("__pycache__", "test", "tests"):
+                    freed += _remove_path(root_path / d)
+                else:
+                    keep_dirs.append(d)
+            dirs[:] = keep_dirs
+            for f in files:
+                if f.endswith((".pyc", ".pyo", ".pyi", ".map")):
+                    freed += _remove_path(root_path / f)
+
+    print("Trimmed portable runtime: freed %.2f MB." % (freed / (1024 * 1024)), flush=True)
+    return freed
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -145,6 +208,11 @@ def main() -> int:
         action="store_true",
         help="reinstall even when everything is already importable",
     )
+    parser.add_argument(
+        "--no-trim",
+        action="store_true",
+        help="skip stripping non-runtime files from the bundled Python",
+    )
     args = parser.parse_args()
 
     python = find_portable_python()
@@ -154,6 +222,8 @@ def main() -> int:
 
     if not args.force and is_ready(python, args.flavor):
         print("BioGAIP and runtime dependencies are already installed; skipping.")
+        if not args.no_trim:
+            trim_runtime(python)
         return 0
 
     if args.flavor == "mini":
@@ -165,6 +235,9 @@ def main() -> int:
     if code != 0:
         print("Install (%s flavour) failed." % args.flavor, file=sys.stderr)
         return code
+
+    if not args.no_trim:
+        trim_runtime(python)
 
     print("Runtime dependencies (%s flavour) are installed." % args.flavor)
     return 0

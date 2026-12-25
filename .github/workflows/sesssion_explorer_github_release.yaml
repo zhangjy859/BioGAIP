@@ -18,14 +18,17 @@ jobs:
       matrix:
         include:
           - os: windows-latest
+            src_name: session_explorer.exe
             artifact_name: session_explorer-windows-amd64.exe
-            use_icon: true
+            pyinstaller_args: --icon=session_explorer.ico
           - os: ubuntu-latest
+            src_name: session_explorer
             artifact_name: session_explorer-linux-amd64
-            use_icon: false
+            pyinstaller_args: --strip
           - os: macos-latest
+            src_name: session_explorer
             artifact_name: session_explorer-macos-arm64
-            use_icon: false
+            pyinstaller_args: ""
 
     defaults:
       run:
@@ -47,23 +50,20 @@ jobs:
           python -m pip install pyinstaller
           python -c "import tkinter"
 
-      - name: Build executable (Windows)
-        if: runner.os == 'Windows'
+      - name: Build executable
+        shell: bash
         run: |
-          pyinstaller -F --windowed --clean --icon=session_explorer.ico session_explorer.py
-          Move-Item -Path "dist\session_explorer.exe" -Destination "dist\${{ matrix.artifact_name }}"
-
-      - name: Build executable (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          pyinstaller -F --windowed --clean --strip session_explorer.py
-          mv dist/session_explorer dist/${{ matrix.artifact_name }}
-
-      - name: Build executable (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          pyinstaller -F --windowed --clean session_explorer.py
-          mv dist/session_explorer dist/${{ matrix.artifact_name }}
+          pyinstaller -F --windowed --clean ${{ matrix.pyinstaller_args }} \
+            --exclude-module unittest --exclude-module pydoc --exclude-module doctest \
+            --exclude-module xmlrpc --exclude-module distutils --exclude-module lib2to3 \
+            --exclude-module ensurepip --exclude-module pip --exclude-module setuptools \
+            --exclude-module wheel --exclude-module venv --exclude-module turtle \
+            --exclude-module turtledemo --exclude-module idlelib --exclude-module pdb \
+            --exclude-module difflib --exclude-module ftplib --exclude-module imaplib \
+            --exclude-module poplib --exclude-module smtplib --exclude-module telnetlib \
+            --exclude-module nntplib --exclude-module curses \
+            session_explorer.py
+          mv "dist/${{ matrix.src_name }}" "dist/${{ matrix.artifact_name }}"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7.0.2
