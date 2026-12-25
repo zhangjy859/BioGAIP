@@ -108,6 +108,16 @@ jobs:
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
 
+      - name: Compress and verify Linux portable package
+        if: runner.os == 'Linux'
+        working-directory: biolancher/script/windows_gui_v2/out
+        run: |
+          set -euo pipefail
+          folder='bioag-launcher-linux-x64'
+          archive="make/${folder}-${{ matrix.variant }}.tar.gz"
+          tar -czf "$archive" "$folder"
+          tar -tzf "$archive" > /dev/null
+
       - name: Tag non-Windows artifacts with variant
         if: runner.os != 'Windows'
         working-directory: biolancher/script/windows_gui_v2/out/make
@@ -132,13 +142,13 @@ jobs:
           retention-days: 1
 
       - name: Upload portable packages
-        if: runner.os != 'Linux'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: app-portable-${{ matrix.os }}-${{ matrix.variant }}
           path: |
             biolancher/script/windows_gui_v2/out/make/**/*.zip
             biolancher/script/windows_gui_v2/out/make/**/*.7z
+            biolancher/script/windows_gui_v2/out/make/**/*.tar.gz
           if-no-files-found: error
           retention-days: 1
 
@@ -183,12 +193,13 @@ jobs:
             Windows ships two flavours: `mini` (slim, installs BioGAIP and its dependencies on first run) and `full` (all dependencies preinstalled). macOS and Linux ship both flavours too.
             Windows users can choose the smaller 7z archive, a ZIP archive or Setup.exe.
             Both portable archives include the same files. Extract before running.
-            macOS builds target Apple silicon. Linux DEB and RPM packages are included when the Linux build succeeds.
+            macOS builds target Apple silicon. Linux ships DEB, RPM and portable tar.gz archives (preserving execute permissions) when the Linux build succeeds.
 
           files: |
             release-artifacts/**/*.exe
             release-artifacts/**/*.zip
             release-artifacts/**/*.7z
+            release-artifacts/**/*.tar.gz
             release-artifacts/**/*.dmg
             release-artifacts/**/*.deb
             release-artifacts/**/*.rpm
