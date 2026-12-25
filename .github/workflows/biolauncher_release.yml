@@ -190,10 +190,19 @@ jobs:
           body: |
             Automated build via GitHub Actions.
 
-            Windows ships two flavours: `mini` (slim, installs BioGAIP and its dependencies on first run) and `full` (all dependencies preinstalled). macOS and Linux ship both flavours too.
-            Windows users can choose the smaller 7z archive, a ZIP archive or Setup.exe.
-            Both portable archives include the same files. Extract before running.
-            macOS builds target Apple silicon. Linux ships DEB, RPM and portable tar.gz archives (preserving execute permissions) when the Linux build succeeds.
+            ### Highlights
+            - **Smaller packages**: trims non-runtime Python files (source maps, bytecode caches, typing stubs, bundled `test`/`tests`, C headers/import libs, Jupyter assets) and unused Electron locale packs (keeps `en-US` and `zh-CN`).
+            - **`session_explorer` CLI compatibility**: keeps `tcl/` inside the bundled Python runtime so `session_explorer` (`tkinter`) continues to work if invoked directly from the bundled environment.
+            - **Linux packaging fixes**: pins the Linux runner to Ubuntu 24.04 (RPM 4.18) to fix the `rpmbuild` failure seen on Ubuntu 26.04, and adds verified portable `.tar.gz` archives that preserve execute permissions.
+            - **CI cleanup**: deduplicates matrix download/install steps, reads the Windows installer version dynamically from `package.json`, and trims unused stdlib modules from the standalone `session_explorer` executable.
+
+            ### Downloads & Flavours
+            - Each platform ships two flavours: `mini` (slim, installs BioGAIP and its dependencies on first run) and `full` (all dependencies preinstalled).
+            - **Windows (primary supported platform)**: choose the smaller `.7z` archive, a `.zip` archive, or `Setup.exe`. Both portable archives contain the same files; extract before running.
+            - **Linux (best-effort support)**: `.deb`, `.rpm`, and portable `.tar.gz` archives are provided when the Linux build succeeds.
+            - **macOS (best-effort support)**: targets Apple silicon (`.dmg` and `.zip`).
+
+            > **Support note**: Windows is the primary supported platform. Linux and macOS builds are provided on a best-effort basis.
 
           files: |
             release-artifacts/**/*.exe

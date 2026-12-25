@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "biogaip"
-version = "1.9.3"
+version = "1.9.6"
 dependencies = [
     "streamlit==1.59.0",
     "streamlit-cookies-manager==0.2.0",
