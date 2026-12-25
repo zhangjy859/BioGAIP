@@ -12,14 +12,16 @@ permissions:
 jobs:
   build:
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.os == 'ubuntu-latest' }}
+    continue-on-error: ${{ startsWith(matrix.os, 'ubuntu-') }}
 
     strategy:
       fail-fast: false
       matrix:
         os:
           - windows-latest
-          - ubuntu-latest
+          # Pin Linux to Ubuntu 24.04 (RPM 4.18); Ubuntu 26.04 ships RPM 4.20+,
+          # which breaks electron-installer-redhat 3.4.0's %install step.
+          - ubuntu-24.04
           - macos-latest
         # Every platform ships both a slim build (no deps, online first-run
         # setup) and a full build (all deps preinstalled).
@@ -29,7 +31,7 @@ jobs:
         include:
           - os: windows-latest
             python_archive: cpython-3.12.11+20250828-x86_64-pc-windows-msvc-install_only_stripped.tar.gz
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             python_archive: cpython-3.11.13+20250828-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz
           - os: macos-latest
             python_archive: cpython-3.11.13+20250828-aarch64-apple-darwin-install_only_stripped.tar.gz
